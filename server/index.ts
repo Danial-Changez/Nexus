@@ -9,6 +9,7 @@ import { glancesMiddleware, initGlancesProxy } from './glances-proxy.ts'
 import { wolMiddleware, initWol, type WolConfig } from './wol.ts'
 import { videoDlMiddleware } from './video-dl-proxy.ts'
 import { initStatus, statusMiddleware } from './status.ts'
+import { modelsMiddleware } from './models.ts'
 
 const log = logger('server')
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -67,6 +68,7 @@ app.use(mediaMiddleware)
 app.use(videoDlMiddleware)
 app.use(wolMiddleware)
 app.use(statusMiddleware)
+app.use(modelsMiddleware)
 
 // Serve static build
 app.use(express.static(resolve(__dirname, '../dist')))

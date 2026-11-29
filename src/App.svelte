@@ -8,6 +8,7 @@
   import Containers from './pages/Containers.svelte'
   import Network from './pages/Network.svelte'
   import Media from './pages/Media.svelte'
+  import Models from './pages/Models.svelte'
   import { poll } from './lib/utils/poll.js'
   import { hashPage } from './lib/utils/hash.js'
   import { PAGE_IDS } from './lib/pages.js'
@@ -179,7 +180,7 @@
     } catch { /* ignore */ }
   }
 
-  // ── Keyboard: ⌘K / Ctrl+K or / opens the palette, 1–6 jump to pages ──
+  // ── Keyboard: ⌘K / Ctrl+K or / opens the palette, number keys jump to pages ──
   function onKeydown(e: KeyboardEvent) {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault()
@@ -191,7 +192,7 @@
     if (e.key === '/') {
       e.preventDefault()
       paletteOpen = true
-    } else if (/^[1-6]$/.test(e.key)) {
+    } else if (/^[1-9]$/.test(e.key) && +e.key <= PAGE_IDS.length) {
       location.hash = PAGE_IDS[+e.key - 1]
     }
   }
@@ -234,6 +235,8 @@
       <Network {hosts} />
     {:else if activePage === 'media'}
       <Media />
+    {:else if activePage === 'models'}
+      <Models />
     {/if}
   </main>
 </div>

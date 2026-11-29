@@ -40,8 +40,9 @@ You configure Nexus with one JSON file and a few environment variables. There is
 - **Containers.** Docker containers from every host's Glances, grouped by host, with CPU and memory. Search by name, image or host, and sort by CPU or memory.
 - **Network.** Receive and transmit history per interface, from 10 minutes to 24 hours, and Pi-hole v6 query stats.
 - **Media.** qBittorrent and NZBGet transfers, Sonarr and Radarr queues and missing counts, Prowlarr indexer totals, and the status of a self-hosted video downloader.
+- **Models.** One grid of 3D-printable models from Printables and MakerWorld: what's trending, or a keyword search, filtered by category, site and free-only and sorted by trending, popular, newest or best match. Each card links to the model, and with `THINGPORT_URL` set, an Import button sends it to [Thingport](https://github.com/TautvydasDerzinskas/Thingport).
 - **Wake-on-LAN and shutdown.** Wake one PC with a magic packet and shut it down over SSH. Both stay off until you set an API token.
-- **Keyboard and URLs.** `⌘K`, `Ctrl+K` or `/` opens a search over pages, services, containers and power actions. Keys `1` to `6` switch pages. Ranges, sorts and searches are kept in the URL, so you can bookmark a view.
+- **Keyboard and URLs.** `⌘K`, `Ctrl+K` or `/` opens a search over pages, services, containers and power actions. Keys `1` to `7` switch pages. Ranges, sorts and searches are kept in the URL, so you can bookmark a view.
 - **Stale data stays visible.** If a host stops answering, its last values stay on screen, marked with their age.
 - **Phone layout.** On narrow screens the sidebar becomes a bottom tab bar.
 
@@ -74,6 +75,7 @@ The browser uses these endpoints:
 | GET | `/api/pihole/stats` | Pi-hole summary stats |
 | GET | `/api/media/stats` | Stats for each media service, or an `error` for each one that failed or is not configured |
 | GET | `/api/video-dl` | Video downloader status |
+| GET | `/api/models/search` | Models from Printables and MakerWorld, merged, with an error per site that failed and notes on filters a site could not apply. Query: `q`, `cat`, `sort` (`trending`, `popular`, `newest`, `relevance`), `free=1`, `src` (comma-separated sites), `page` |
 | GET | `/api/wol/status` | `{ "name": ..., "online": ... }` |
 | POST | `/api/wol/wake` | Sends the magic packet. Needs `X-Nexus-Token`. |
 | POST | `/api/wol/shutdown` | Runs the SSH shutdown. Needs `X-Nexus-Token`. |
@@ -88,7 +90,8 @@ The `/api/wol/*` endpoints exist only when `config.json` has a valid `wol` block
 - **The Glances proxy is read-only.** It forwards GET requests for `cpu`, `mem`, `fs`, `network`, `uptime` and `containers` (and their `/history`) and refuses everything else. It does not follow redirects.
 - **Wake and shutdown need a token.** Both stay disabled until `NEXUS_API_TOKEN` is set. The browser stores the token in local storage and sends it in a header, so serve Nexus over HTTPS if the token crosses a network you do not trust.
 - **The container does not run as root.** It runs as the image's `node` user (UID 1000).
-- **Third-party requests.** The browser loads fonts from Google Fonts and service icons from jsDelivr. Everything else comes from your Nexus server.
+- **Third-party requests.** The browser loads fonts from Google Fonts and service icons from jsDelivr, and the Models page loads thumbnails from Printables and MakerWorld. Everything else comes from your Nexus server.
+- **Model searches reach two outside sites.** While the Models page is open, the server queries Printables and MakerWorld (`api.bambulab.com`) for it, without any account. Any client that can reach Nexus can trigger these queries, so they are bounded: each distinct upstream request is cached for 10 minutes (a failed one for 1 minute), and each site gets at most 30 requests a minute. Upstream text is coerced to plain strings and numbers, and only `https` thumbnails reach the browser.
 
 ## Limitations
 
@@ -243,6 +246,7 @@ For every `*_URL`, give the base URL of the service. Nexus adds the API path its
 | `PROWLARR_URL` | Prowlarr URL |
 | `HOMEPAGE_VAR_PROWLARR_KEY` | Prowlarr API key |
 | `VIDEO_DL_1_URL` | Video downloader API URL. See [the FAQ](#faq). |
+| `THINGPORT_URL` | Thingport base URL, e.g. `https://models.example.com`. Adds an Import button to each model on the Models page. Unset, the button is hidden. |
 | `NEXUS_API_TOKEN` | Required for wake and shutdown. Unset, both actions answer `503` and stay disabled. |
 | `CONFIG_PATH` | Config file path (default `/config/config.json`) |
 | `PORT` | Server port (default `3000`) |
@@ -489,6 +493,9 @@ nexus/
 │   ├── wol.ts              # Magic packet, Pi-hole status, SSH shutdown
 │   ├── status.ts           # Service checks and history (/api/status)
 │   ├── status.test.ts      # Tests for the up/down rule
+│   ├── models.ts           # Printables + MakerWorld search (/api/models/search)
+│   ├── models.test.ts      # Tests for the search, cache and rate cap
+│   ├── models-catalog.json # Sites, sorts and categories, shared with the Models page
 │   ├── http.ts             # Fetch timeout, TTL cache, JSON endpoint helper
 │   └── log.ts              # Levelled logger
 ├── src/
@@ -496,7 +503,7 @@ nexus/
 │   ├── app.css             # Design tokens (OKLCH) and global styles
 │   ├── lib/
 │   │   ├── components/     # Svelte 5 components
-│   │   ├── pages.ts        # Pages for the sidebar, search and 1–6 shortcuts
+│   │   ├── pages.ts        # Pages for the sidebar, search and number-key shortcuts
 │   │   ├── types.ts        # Shared types, service-icon CDN base
 │   │   └── utils/          # Formatting, polling, URL state, chart helpers
 │   └── pages/              # One component per page
