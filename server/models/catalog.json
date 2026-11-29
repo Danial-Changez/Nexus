@@ -1,0 +1,45 @@
+{
+  "thingportSites": [
+    { "key": "printables", "label": "Printables" },
+    { "key": "makerworld", "label": "MakerWorld" },
+    { "key": "thingiverse", "label": "Thingiverse" },
+    { "key": "myminifactory", "label": "MyMiniFactory" },
+    { "key": "cults3d", "label": "Cults3D" },
+    { "key": "thangs", "label": "Thangs" },
+    { "key": "makeronline", "label": "MakerOnline" },
+    { "key": "crealitycloud", "label": "Creality Cloud" },
+    { "key": "nexprint", "label": "NexPrint" },
+    { "key": "snapmaker", "label": "Snapmaker Space" },
+    { "key": "eufymake", "label": "eufyMake" },
+    { "key": "pinshape", "label": "Pinshape" },
+    { "key": "toymakr3d", "label": "Toymakr3D" },
+    { "key": "makerables", "label": "Makerables" },
+    { "key": "cgtrader", "label": "CGTrader" },
+    { "key": "grabcad", "label": "GrabCAD" },
+    { "key": "meshy", "label": "Meshy" },
+    { "key": "pixup3d", "label": "PIXUP" },
+    { "key": "fab365", "label": "Fab365" },
+    { "key": "threedexport", "label": "3DExport" },
+    { "key": "qidimaker", "label": "QIDI Maker" },
+    { "key": "voxelshare", "label": "VoxelShare" }
+  ],
+  "sorts": [
+    { "key": "trending", "label": "Trending" },
+    { "key": "popular", "label": "Popular" },
+    { "key": "newest", "label": "Newest" },
+    { "key": "relevance", "label": "Best match" }
+  ],
+  "categories": [
+    { "key": "household", "label": "Household", "printables": "3", "makerworld": "category_400", "myminifactory": "57", "cults3dId": "Q2F0ZWdvcnkvMzA", "cults3dSlug": "home" },
+    { "key": "tools", "label": "Tools", "printables": "49", "makerworld": "category_700", "myminifactory": "252", "cults3dId": "Q2F0ZWdvcnkvMjc", "cults3dSlug": "tool" },
+    { "key": "toys", "label": "Toys & games", "printables": "30", "makerworld": "category_800", "myminifactory": "60", "cults3dId": "Q2F0ZWdvcnkvMzE", "cults3dSlug": "game" },
+    { "key": "hobby", "label": "Hobby & DIY", "printables": "48", "makerworld": "category_300", "myminifactory": null, "cults3dId": null, "cults3dSlug": null },
+    { "key": "printer", "label": "3D printer parts", "printables": "1", "makerworld": "category_900", "myminifactory": "366", "cults3dId": null, "cults3dSlug": null },
+    { "key": "art", "label": "Art & design", "printables": "13", "makerworld": "category_100", "myminifactory": null, "cults3dId": "Q2F0ZWdvcnkvMjM", "cults3dSlug": "art" },
+    { "key": "miniatures", "label": "Miniatures", "printables": "101", "makerworld": "category_600", "myminifactory": "1015", "cults3dId": null, "cults3dSlug": null },
+    { "key": "cosplay", "label": "Cosplay & props", "printables": "76", "makerworld": "category_1000", "myminifactory": "119", "cults3dId": null, "cults3dSlug": null },
+    { "key": "fashion", "label": "Fashion", "printables": "17", "makerworld": "category_200", "myminifactory": "58", "cults3dId": "Q2F0ZWdvcnkvMjQ", "cults3dSlug": "fashion" },
+    { "key": "education", "label": "Education", "printables": "90", "makerworld": "category_500", "myminifactory": "86", "cults3dId": null, "cults3dSlug": null },
+    { "key": "outdoor", "label": "Sports & outdoor", "printables": "9", "makerworld": null, "myminifactory": null, "cults3dId": null, "cults3dSlug": null }
+  ]
+}

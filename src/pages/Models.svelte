@@ -4,32 +4,34 @@
   import Icon from '../lib/components/Icon.svelte'
   import PageHeader from '../lib/components/PageHeader.svelte'
   import Selector from '../lib/components/Selector.svelte'
-  import catalog from '../../server/models-catalog.json'
-
-  type Source = 'printables' | 'makerworld'
+  import catalog from '../../server/models/catalog.json'
 
   interface Model {
-    src: Source
+    src: string
     id: string
     title: string
     url: string
     image: string | null
     author: string
     likes: number
-    downloads: number
+    downloads: number | null
     date: string
     free: boolean
   }
 
   interface SearchResult {
     items: Model[]
-    errors: Partial<Record<Source, string>>
+    errors: Record<string, string>
     notes: string[]
     importBase: string | null
+    sites: Site[]
+    hasMore: boolean
   }
 
-  const SOURCES = catalog.sources as { key: Source; label: string }[]
-  const LABEL = Object.fromEntries(SOURCES.map(s => [s.key, s.label])) as Record<Source, string>
+  interface Site { key: string; label: string; hint?: string }
+
+  const LABEL: Record<string, string> = Object.fromEntries(catalog.thingportSites.map(s => [s.key, s.label]))
+  const label = (key: string) => LABEL[key] ?? key
   const count = new Intl.NumberFormat(undefined, { notation: 'compact' })
   const monthFmt = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' })
 
@@ -38,20 +40,23 @@
     const v = getParam(key) ?? ''
     return allowed.includes(v) ? v : fallback
   }
-  const allSources = () => SOURCES.map(s => s.key)
-  const hashSources = new Set((getParam('src') ?? '').split(','))
   let draft = $state(getParam('q') ?? '')
   let q = $state(getParam('q') ?? '')
   let cat = $state(fromHash('cat', catalog.categories.map(c => c.key), ''))
   let sort = $state(fromHash('sort', catalog.sorts.map(s => s.key), 'trending'))
   let free = $state(getParam('free') === '1')
-  let src = $state<Source[]>(allSources().some(s => hashSources.has(s)) ? allSources().filter(s => hashSources.has(s)) : allSources())
+  /** Sites this server can search, from its first answer */
+  let sites = $state<Site[]>([])
+  /** Chosen site keys; empty means all. A shared or old link can name sites this server doesn't have:
+   * the server ignores those, and `chosen` leaves them out, without rewriting `src` (that would search again). */
+  let src = $state<string[]>([...new Set((getParam('src') ?? '').split(',').filter(Boolean))])
+  let chosen = $derived(src.filter(k => sites.some(s => s.key === k)))
 
   $effect(() => setParam('q', q))
   $effect(() => setParam('cat', cat))
   $effect(() => setParam('sort', sort === 'trending' ? null : sort))
   $effect(() => setParam('free', free ? '1' : null))
-  $effect(() => setParam('src', src.length === SOURCES.length ? null : src.join(',')))
+  $effect(() => setParam('src', src.length ? src.join(',') : null))
 
   // ── Results ──
   let items = $state<Model[]>([])
@@ -60,6 +65,8 @@
   let importBase = $state<string | null>(null)
   let loading = $state(false)
   let done = $state(false)
+  /** Every chosen site failed on the last page: wait for Load more instead of retrying on scroll */
+  let stalled = $state(false)
   let page = 0
   let seq = 0 // a newer search makes older responses stale
 
@@ -71,6 +78,7 @@
     if (reset) {
       page = 0
       done = false
+      stalled = false
       items = []
       notes = []
     }
@@ -84,18 +92,30 @@
       if (mine !== seq) return
       notes = data.notes
       importBase = data.importBase
-      errors = Object.entries(data.errors).map(([s, msg]) => `${LABEL[s as Source] ?? s} didn't answer (${msg}).`)
+      sites = data.sites
+      // Sites searched directly get a line each; Thingport's lists share one, with their reasons
+      const direct = new Set(data.sites.map(s => s.key))
+      const failed = Object.entries(data.errors)
+      const viaThingport = failed.filter(([s]) => !direct.has(s))
+      const reasons = [...new Set(viaThingport.map(([, msg]) => msg))].join('; ')
+      errors = [
+        ...failed.filter(([s]) => direct.has(s)).map(([s, msg]) => `${label(s)} didn't answer (${msg}).`),
+        ...(viaThingport.length ? [`Thingport couldn't list ${viaThingport.map(([s]) => label(s)).join(', ')} (${reasons}).`] : []),
+      ]
       // Pages can overlap, and so can items within one; keep the first of each
       const seen = new Set(items.map(key))
       const fresh: Model[] = []
       for (const m of data.items) if (!seen.has(key(m))) { seen.add(key(m)); fresh.push(m) }
       items = [...items, ...fresh]
-      // A page where every site failed is retried by Load more; a partial one moves on with a warning
-      const failed = errors.length > 0
-      if (fresh.length || !failed) page++
-      done = fresh.length === 0 && !failed
+      // A page where every site failed waits for Try again; Free only can empty a page while the sites still have more, so "done" is the server's call
+      stalled = !data.hasMore && errors.length > 0
+      if (!stalled) page++
+      done = !data.hasMore && !stalled
     } catch (err) {
-      if (mine === seq) errors = [`Search failed (${err instanceof Error ? err.message : 'no response'}).`]
+      if (mine === seq) {
+        errors = [`Search failed (${err instanceof Error ? err.message : 'no response'}).`]
+        stalled = true
+      }
     } finally {
       if (mine === seq) loading = false
     }
@@ -113,7 +133,7 @@
   // wider screens, the window on phones.
   let sentinel = $state<HTMLElement | null>(null)
   $effect(() => {
-    if (!sentinel || loading || done || page === 0) return
+    if (!sentinel || loading || done || stalled || page === 0) return
     const panel = sentinel.closest<HTMLElement>('.main-content')
     const root = panel && ['auto', 'scroll'].includes(getComputedStyle(panel).overflowY) ? panel : null
     const io = new IntersectionObserver(entries => {
@@ -128,10 +148,13 @@
     q = draft.trim()
   }
 
-  function toggleSource(s: Source) {
-    // At least one source stays on
-    if (src.includes(s)) { if (src.length > 1) src = src.filter(x => x !== s) }
-    else src = allSources().filter(x => x === s || src.includes(x))
+  const isOn = (key: string) => chosen.length === 0 || chosen.includes(key)
+
+  function toggleSite(key: string) {
+    const all = sites.map(s => s.key)
+    const on = all.filter(isOn)
+    const next = on.includes(key) ? on.filter(k => k !== key) : all.filter(k => k === key || on.includes(k))
+    if (next.length) src = next.length === all.length ? [] : next // at least one stays on
   }
 
   function clearFilters() {
@@ -139,7 +162,7 @@
     q = ''
     cat = ''
     free = false
-    src = allSources()
+    src = []
   }
 
   function date(iso: string): string {
@@ -147,10 +170,10 @@
     return Number.isNaN(d.getTime()) ? '' : monthFmt.format(d)
   }
 
-  let filtered = $derived(Boolean(q || cat || free || src.length < SOURCES.length))
+  let filtered = $derived(Boolean(q || cat || free || chosen.length))
 </script>
 
-<PageHeader title="Models" subtitle="Trending and search across Printables and MakerWorld">
+<PageHeader title="Models" subtitle="Trending and search across 3D-model sites">
   {#if items.length}
     <div class="page-stat">
       <div class="page-stat-value">{items.length}</div>
@@ -179,10 +202,14 @@
   </select>
   <Selector options={catalog.sorts} value={sort} onselect={k => sort = k} />
   <div class="toggles" role="group" aria-label="Sources and price">
-    {#each SOURCES as s (s.key)}
-      <button type="button" class="toggle {s.key}" aria-pressed={src.includes(s.key)} onclick={() => toggleSource(s.key)}>
-        <span class="dot" aria-hidden="true"></span>{s.label}
-      </button>
+    {#each sites as s (s.key)}
+      <button
+        type="button"
+        class="toggle"
+        aria-pressed={isOn(s.key)}
+        title={s.hint}
+        onclick={() => toggleSite(s.key)}
+      >{s.label}</button>
     {/each}
     <button type="button" class="toggle" aria-pressed={free} onclick={() => free = !free}>Free only</button>
   </div>
@@ -206,16 +233,16 @@
 {:else}
   <div class="grid">
     {#each items as m (key(m))}
-      <article class="card model {m.src}">
+      <article class="card model">
         <a class="thumb" href={m.url} target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
           {#if m.image}<img src={m.image} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />{/if}
-          <span class="badge">{LABEL[m.src]}</span>
+          <span class="badge">{label(m.src)}</span>
           {#if !m.free}<span class="paid">Paid</span>{/if}
         </a>
         <div class="body">
           <a class="title" href={m.url} target="_blank" rel="noopener noreferrer" title={m.title}>{m.title}</a>
           <span class="author">{m.author ? `by ${m.author}` : ' '}</span>
-          <span class="stats">{[`${count.format(m.likes)} likes`, `${count.format(m.downloads)} downloads`, date(m.date)].filter(Boolean).join(' · ')}</span>
+          <span class="stats">{[`${count.format(m.likes)} likes`, m.downloads === null ? '' : `${count.format(m.downloads)} downloads`, date(m.date)].filter(Boolean).join(' · ')}</span>
           <div class="actions">
             {#if importBase}
               <a class="btn primary" href={importBase + encodeURIComponent(m.url)} target="_blank" rel="noopener">Import</a>
@@ -227,8 +254,8 @@
     {/each}
   </div>
   <div bind:this={sentinel} class="sentinel"></div>
-  {#if !done && items.length}
-    <button class="clear-btn more" onclick={() => load(false)} disabled={loading}>{loading ? 'Loading…' : 'Load more'}</button>
+  {#if !done && (items.length || stalled)}
+    <button class="clear-btn more" onclick={() => load(false)} disabled={loading}>{loading ? 'Loading…' : stalled ? 'Try again' : 'Load more'}</button>
   {/if}
 {/if}
 
@@ -246,7 +273,7 @@
 
   .toggles { display: flex; flex-wrap: wrap; gap: 0.4rem; }
   .toggle {
-    display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0 0.85rem;
+    display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 0.85rem;
     font: inherit; font-size: var(--text-xs); font-weight: 500; color: var(--muted-foreground);
     background: transparent; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer;
     transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
@@ -256,13 +283,6 @@
     color: var(--primary-text); border-color: color-mix(in oklch, var(--primary) 45%, transparent);
     background: color-mix(in oklch, var(--primary) 12%, transparent);
   }
-  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--site); opacity: 0.5; }
-  .toggle[aria-pressed='true'] .dot { opacity: 1; }
-
-  /* Which site a model is from is a category, so it takes series colours, never health ones */
-  .printables { --site: var(--series-1); }
-  .makerworld { --site: var(--series-2); }
-
   .stale-note { margin: 0 0 0.6rem; }
 
   .grid { display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
@@ -280,7 +300,7 @@
     font-size: 0.6875rem; font-weight: 600; backdrop-filter: blur(6px);
     background: color-mix(in oklch, var(--background) 75%, transparent);
   }
-  .badge { left: 0.5rem; color: var(--site); border: 1px solid color-mix(in oklch, var(--site) 45%, transparent); }
+  .badge { left: 0.5rem; color: var(--foreground); border: 1px solid var(--border); }
   .paid { right: 0.5rem; color: var(--foreground); border: 1px solid var(--border); }
 
   .body { display: flex; flex-direction: column; gap: 0.3rem; padding: 0.7rem 0.8rem 0.8rem; flex: 1; min-width: 0; }

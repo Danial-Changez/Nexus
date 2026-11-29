@@ -1,20 +1,40 @@
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { makerworldUrl, modelsMiddleware, parseParams, printablesVariables, PAGE_SIZE, UPSTREAM_PER_MINUTE, type SearchResult } from './models.ts'
+
+// Sites switch on from their credentials when the module loads, so set them first
+// (models-partial.test.ts covers a server with only some of them)
+Object.assign(process.env, {
+  MYMINIFACTORY_KEY: 'mmf-key',
+  CULTS3D_USER: 'nick',
+  CULTS3D_KEY: 'cults-key',
+  THINGPORT_URL: 'https://thingport.test',
+  THINGPORT_TOKEN: 'tp_token',
+})
+const { modelsMiddleware, parseParams, SITES, MORE_SITES_WAIT_MS } = await import('./models/index.ts')
+const { PAGE_SIZE, weekAgo } = await import('./models/common.ts')
+const { printablesVariables } = await import('./models/printables.ts')
+const { makerworldUrl } = await import('./models/makerworld.ts')
+const { myminifactoryQuery } = await import('./models/myminifactory.ts')
+const { cults3dRequest } = await import('./models/cults3d.ts')
+type SearchResult = import('./models/index.ts').SearchResult
 
 // The module caches upstream requests for the whole process, so every test
-// below searches for its own keywords; reusing one would answer from cache.
+// searches for its own keywords; reusing one would answer from cache. Tests
+// that depend on the clock move a mocked Date far ahead, past every cache
+// entry and cap window the earlier tests left behind.
 
 const params = (qs: string) => parseParams(new URLSearchParams(qs))
+const ALL = ['printables', 'makerworld', 'myminifactory', 'cults3d', 'more']
 
-test('query params are clamped to what the upstreams accept', () => {
+test('query params are clamped to what the configured sites accept', () => {
   assert.deepEqual(params('q=%20clip%20&cat=bogus&sort=nope&page=-3&src=makerworld,evil'),
     { q: 'clip', cat: '', sort: 'trending', free: false, src: ['makerworld'], page: 0 })
   assert.equal(params('page=999').page, 40)
   assert.equal(params('cat=__proto__').cat, '', 'only real categories pass')
-  assert.deepEqual(params('src=').src, ['printables', 'makerworld'], 'no source means both')
-  assert.deepEqual(params('src=printables,printables').src, ['printables'], 'a repeated source counts once')
+  assert.deepEqual(params('src=').src, ALL, 'no site means every configured one')
+  assert.deepEqual(params('src=cults3d,printables,printables').src, ['printables', 'cults3d'], 'repeats count once, in site order')
+  assert.deepEqual(SITES.map(s => s.key), ALL)
 })
 
 test('each sort and filter maps onto what each site supports', () => {
@@ -33,29 +53,60 @@ test('each sort and filter maps onto what each site supports', () => {
 
   assert.match(makerworldUrl(params(''))!, /\/design\/nav\?navKey=Trending&limit=24&offset=0$/)
   assert.match(makerworldUrl(params('cat=toys&page=1'))!, /navKey=category_800&limit=24&offset=24$/)
-  assert.equal(makerworldUrl(params('cat=outdoor')), null, 'MakerWorld has no outdoor category')
+  assert.equal(makerworldUrl(params('cat=outdoor')), null)
   assert.match(makerworldUrl(params('q=clip'))!, /\/design2\?keyword=clip&orderBy=hotScore&/)
   assert.match(makerworldUrl(params('q=clip&sort=popular'))!, /orderBy=hotScore/)
   assert.match(makerworldUrl(params('q=clip&sort=relevance'))!, /orderBy=score/)
   assert.match(makerworldUrl(params('q=clip&sort=newest'))!, /orderBy=score/)
+
+  const mmf = (qs: string) => String(myminifactoryQuery(params(qs)))
+  assert.equal(mmf('q=dragon&sort=relevance'), 'q=dragon&page=1&per_page=24', 'best match is its default order')
+  assert.equal(mmf(''), 'q=&page=1&per_page=24&sort=popularity', 'no trending list: most popular')
+  assert.equal(mmf('sort=popular&page=2'), 'q=&page=3&per_page=24&sort=popularity')
+  assert.equal(mmf('sort=relevance'), 'q=&page=1&per_page=24&sort=popularity', 'best match needs a keyword')
+  assert.equal(mmf('cat=miniatures&sort=newest'), 'q=&page=1&per_page=24&sort=date&cat=1015')
+  assert.equal(myminifactoryQuery(params('cat=art')), null)
+
+  const search = cults3dRequest(params('q=vase&cat=household&sort=relevance&page=1'))!
+  assert.match(search.query, /creationsSearchBatch\(query: \$q, categoryIds: \$cat, .*direction: DESC/)
+  assert.deepEqual(search.variables, { q: 'vase', cat: ['Q2F0ZWdvcnkvMzA'], limit: PAGE_SIZE, offset: PAGE_SIZE, sort: 'BY_RELEVANCE', onlyFree: null, after: null })
+  const browse = cults3dRequest(params('cat=toys&free=1'))!
+  assert.match(browse.query, /creationsBatch\(categorySlugEn: \$cat, .*direction: DESC/)
+  assert.deepEqual(browse.variables, { cat: 'game', limit: PAGE_SIZE, offset: 0, sort: 'BY_DOWNLOADS', onlyFree: true, after: `${weekAgo()}T00:00:00Z` },
+    'trending = most downloaded this week, filtered by category slug')
+  const cv = (qs: string) => {
+    const { sort, after } = cults3dRequest(params(qs))!.variables
+    return [sort, after]
+  }
+  assert.deepEqual(cv('q=vase'), ['BY_DOWNLOADS', null], 'keyword trending ranks every match')
+  assert.deepEqual(cv('sort=relevance'), ['BY_DOWNLOADS', `${weekAgo()}T00:00:00Z`], 'best match without a keyword = trending')
+  assert.deepEqual(cv('sort=popular'), ['BY_DOWNLOADS', null])
+  assert.deepEqual(cv('sort=newest'), ['BY_PUBLICATION', null])
+  assert.equal(cults3dRequest(params('cat=miniatures')), null, 'no Cults3D equivalent')
 })
 
-interface Call { url: string; method: string; body: any }
+interface Call { url: string; method: string; headers: Record<string, string>; body: any }
 
 /**
  * Call GET /api/models/search the way the browser does, with fetch stubbed:
- * `upstream` answers each request (return an Error to fail it), and every
+ * `upstream` answers each request (an Error fails it, a Response or a promise
+ * of one is sent as is, anything else becomes a 200 JSON body), and every
  * request the server made is returned for inspection.
  */
 async function searchVia(qs: string, upstream: (call: Call) => unknown, method = 'GET'): Promise<{ result: SearchResult | 'next'; calls: Call[] }> {
   const calls: Call[] = []
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    const call = { url: String(input), method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : null }
+    const call = {
+      url: String(input),
+      method: init?.method ?? 'GET',
+      headers: Object.fromEntries(new Headers(init?.headers).entries()),
+      body: init?.body ? JSON.parse(String(init.body)) : null,
+    }
     calls.push(call)
-    const body = upstream(call)
-    if (body instanceof Error) throw body
-    return new Response(JSON.stringify(body), { status: 200 })
+    const answer = await upstream(call)
+    if (answer instanceof Error) throw answer
+    return answer instanceof Response ? answer : new Response(JSON.stringify(answer), { status: 200 })
   }) as typeof fetch
   try {
     const text = await new Promise<string>(resolve => {
@@ -68,7 +119,14 @@ async function searchVia(qs: string, upstream: (call: Call) => unknown, method =
   }
 }
 
-const isPrintables = (c: Call) => c.url.startsWith('https://api.printables.com/')
+/** searchVia for a search that must be handled: returns the result */
+async function search(qs: string, upstream: (call: Call) => unknown) {
+  const { result, calls } = await searchVia(qs, upstream)
+  assert.ok(result !== 'next')
+  return { result, calls }
+}
+
+const host = (c: Call) => new URL(c.url).host
 
 const printablesPage = {
   data: { result: { items: [
@@ -88,21 +146,43 @@ const makerworldPage = {
     { title: 'no id' },
   ],
 }
-const bothSites = (c: Call) => (isPrintables(c) ? printablesPage : makerworldPage)
+const myminifactoryPage = {
+  total_count: 3,
+  items: [
+    { id: 21, name: 'Dragon', url: 'https://www.myminifactory.com/object/dragon-21', likes: 12, published_at: '2026-04-04T00:00:00+00:00',
+      designer: { name: 'Mini Maker', username: 'minimaker' },
+      images: [{ is_primary: false, standard: { url: 'https://cdn.mmf/other.jpg' } }, { is_primary: true, standard: { url: 'https://cdn.mmf/main.jpg' }, thumbnail: { url: 'https://cdn.mmf/main-230.jpg' } }] },
+    { id: 22, name: 'Paid dragon', url: 'https://www.myminifactory.com/object/paid-22', price: { currency: 'USD', symbol: '$', value: '4.50' }, images: [] },
+    { id: 24, name: 'Zero-priced dragon', url: 'https://www.myminifactory.com/object/free-24', price: { currency: 'USD', symbol: '$', value: '0.00' }, images: [] },
+    { id: 23, name: 'No page', url: 'javascript:void(0)' },
+  ],
+}
+const cults3dPage = {
+  data: { batch: { results: [
+    { identifier: 'c-1', slug: 'vase', name: 'Spiral vase', url: 'https://cults3d.com/en/3d-model/home/vase',
+      illustrationImageUrl: 'https://files.cults3d.com/v.jpg', likesCount: 8, downloadsCount: 120, publishedAt: '2026-06-01T00:00:00Z',
+      price: { cents: 0 }, creator: { nick: 'cultsmaker' } },
+    { identifier: 'c-2', name: 'Paid vase', url: 'https://cults3d.com/en/3d-model/home/paid', price: { cents: 350 }, creator: { nick: 'x' } },
+  ] } },
+}
+const directSites = (c: Call) => ({
+  'api.printables.com': printablesPage,
+  'api.bambulab.com': makerworldPage,
+  'www.myminifactory.com': myminifactoryPage,
+  'cults3d.com': cults3dPage,
+})[host(c)] ?? new Error(`unexpected ${c.url}`)
 
-test('results from both sites are merged into one list of clean models', async () => {
-  const { result, calls } = await searchVia('q=merge-clip&cat=toys&free=1&page=1', bothSites)
-  assert.ok(result !== 'next')
+test('results from every site are merged into one list of clean models', async () => {
+  const { result, calls } = await search('q=merge-clip&cat=toys&page=1&src=printables,makerworld', directSites)
 
-  const [printables, makerworld] = [calls.find(isPrintables)!, calls.find(c => !isPrintables(c))!]
+  const [printables, makerworld] = [calls.find(c => host(c) === 'api.printables.com')!, calls.find(c => host(c) === 'api.bambulab.com')!]
   assert.equal(printables.method, 'POST')
-  assert.deepEqual(
-    [printables.body.variables.query, printables.body.variables.categoryId, printables.body.variables.paid, printables.body.variables.offset],
-    ['merge-clip', '30', 'free', PAGE_SIZE], 'the filters reach Printables as GraphQL variables')
+  const v = printables.body.variables
+  assert.deepEqual([v.query, v.categoryId, v.offset], ['merge-clip', '30', PAGE_SIZE], 'the filters reach Printables as GraphQL variables')
   assert.match(makerworld.url, /design2\?keyword=merge-clip&.*offset=24$/)
 
   assert.deepEqual(result.items.map(i => `${i.src}:${i.id}`), ['printables:7', 'makerworld:1', 'printables:8', 'makerworld:3'],
-    'interleaved by each site\'s rank; nsfw and id-less items dropped')
+    "interleaved by each site's rank; nsfw and id-less items dropped")
   const [clip, mwClip, paid, odd] = result.items
   assert.deepEqual(clip, { src: 'printables', id: '7', title: 'Clip', url: 'https://www.printables.com/model/7-clip',
     image: 'https://media.printables.com/media/x.png', author: 'H', likes: 5, downloads: 9, date: '2026-01-02T00:00:00.000Z', free: true })
@@ -110,59 +190,134 @@ test('results from both sites are merged into one list of clean models', async (
   assert.equal(mwClip.url, 'https://makerworld.com/en/models/1-mw-clip')
   assert.equal(mwClip.date, '2026-02-01T00:00:00.000Z', 'a numeric timestamp becomes an ISO date')
   assert.equal(odd.image, null, 'only https images are passed to the browser')
-  assert.equal(odd.date, '')
   assert.deepEqual(result.errors, {})
-  assert.equal(result.importBase, null, 'no Import link without THINGPORT_URL')
+  assert.equal(result.hasMore, true)
+  assert.deepEqual(result.sites.map(s => s.key), ALL)
+  assert.ok(result.sites.find(s => s.key === 'more')!.hint, 'More sites explains itself in its tooltip')
+  assert.equal(result.importBase, 'https://thingport.test/import?url=')
 })
 
-test('newest sorts across both sites by date', async () => {
-  const { result } = await searchVia('q=newest-clip&sort=newest', bothSites)
-  assert.ok(result !== 'next')
+test('the keyed sites send their credentials and map their own fields', async () => {
+  const { result, calls } = await search('q=keyed&src=myminifactory,cults3d', directSites)
+  const mmf = new URL(calls.find(c => host(c) === 'www.myminifactory.com')!.url)
+  assert.equal(mmf.searchParams.get('key'), 'mmf-key')
+  const cults = calls.find(c => host(c) === 'cults3d.com')!
+  assert.equal(cults.headers.authorization, `Basic ${Buffer.from('nick:cults-key').toString('base64')}`)
+  assert.equal(cults.body.variables.q, 'keyed')
+
+  assert.deepEqual(result.items.map(i => `${i.src}:${i.id}`),
+    ['myminifactory:21', 'cults3d:c-1', 'myminifactory:22', 'cults3d:c-2', 'myminifactory:24'], 'a model without an https page is dropped')
+  const byId = Object.fromEntries(result.items.map(i => [i.id, i]))
+  assert.deepEqual(byId['21'], { src: 'myminifactory', id: '21', title: 'Dragon', url: 'https://www.myminifactory.com/object/dragon-21',
+    image: 'https://cdn.mmf/main.jpg', author: 'Mini Maker', likes: 12, downloads: null, date: '2026-04-04T00:00:00.000Z', free: true },
+    "the primary image, MyMiniFactory's own fields")
+  assert.deepEqual([byId['22'].free, byId['24'].free, byId['c-1'].free, byId['c-2'].free], [false, true, true, false], 'free = no price above zero')
+  assert.deepEqual([byId['c-1'].downloads, byId['c-1'].author], [120, 'cultsmaker'])
+
+  const free = await search('q=keyed&free=1&src=myminifactory,cults3d', directSites)
+  assert.deepEqual(free.result.items.map(i => i.id), ['21', 'c-1', '24'], 'free only drops paid models from every site')
+  assert.deepEqual(free.calls.map(host), ['cults3d.com'], 'MyMiniFactory is filtered here, so only the Cults3D request changes')
+  assert.equal(free.calls[0].body.variables.onlyFree, true)
+})
+
+test('a page Free only empties still says there may be more', async () => {
+  const allPaid = { items: [{ id: 31, name: 'Paid', url: 'https://www.myminifactory.com/object/p-31', price: { value: '9.99' } }] }
+  const { result } = await search('q=all-paid&free=1&src=myminifactory', () => allPaid)
+  assert.deepEqual([result.items.length, result.hasMore], [0, true])
+  const end = await search('q=all-paid&page=1&free=1&src=myminifactory', () => ({ items: [] }))
+  assert.equal(end.result.hasMore, false, 'an empty page from every site is the end')
+})
+
+const thingport = (c: Call) => {
+  if (host(c) !== 'thingport.test') return directSites(c)
+  const site = new URL(c.url).searchParams.get('provider')!
+  if (site === 'thangs') return { status: 'ok', kind: 'trending', models: [
+    { id: 't1', title: 'Thangs pick', url: 'https://thangs.com/m/t1', image: 'https://thangs.com/t1.jpg', likes: 3, author: 'ta', paid: false },
+    { id: 't2', title: 'Paid pick', url: 'https://thangs.com/m/t2', image: 'http://thangs.com/t2.jpg', likes: 1, author: 'tb', paid: true },
+  ] }
+  if (site === 'cgtrader') return new Response('{"detail":"The provider didn\'t answer"}', { status: 502 })
+  if (site === 'grabcad') return { status: 'needsSetup', setup: 'grabcadKey' }
+  return { status: 'ok', kind: 'popular', models: [] }
+}
+
+test("More sites lists Thingport's trending for every site not searched directly", async () => {
+  const { result, calls } = await search('src=more', thingport)
+  const asked = calls.map(c => new URL(c.url).searchParams.get('provider'))
+  assert.equal(asked.length, 18, 'the 22 Thingport sites minus the 4 searched directly')
+  assert.ok(!asked.includes('printables') && !asked.includes('cults3d'), 'no site is listed twice')
+  assert.ok(asked.includes('thingiverse'), 'Thingiverse comes through Thingport, which gets past its Cloudflare check')
+  assert.equal(calls[0].headers.authorization, 'Bearer tp_token')
+  assert.deepEqual(result.items.map(i => `${i.src}:${i.id}`), ['thangs:t1', 'thangs:t2'])
+  assert.deepEqual([result.items[0].url, result.items[1].image], ['https://thangs.com/m/t1', null], 'http images are dropped')
+  assert.deepEqual(result.errors, { cgtrader: 'HTTP 502' }, 'a site Thingport has no key for is skipped, not an error')
+
+  assert.deepEqual((await search('src=more&free=1', thingport)).result.items.map(i => i.id), ['t1'])
+  for (const qs of ['src=more&q=lamp', 'src=more&cat=toys', 'src=more&sort=newest', 'src=more&page=1']) {
+    const other = await search(qs, thingport)
+    assert.deepEqual([other.calls.length, other.result.items.length], [0, 0], `${qs}: trending lists have no keyword, filter or paging`)
+  }
+  assert.match((await search('src=more&q=lamp', thingport)).result.notes.join(), /only list what is trending/, 'explained when it is all that is chosen')
+  assert.deepEqual((await search('q=lamp&src=more,printables', directSites)).result.notes, [], 'not when other sites fill the page')
+})
+
+test('a slow Thingport list is left for next time instead of holding up the page', async () => {
+  mock.timers.enable({ apis: ['Date'], now: Date.now() + 3_600_000 }) // past every cached list
+  try {
+    const slow = (c: Call) => (new URL(c.url).searchParams.get('provider') === 'meshy'
+      ? new Promise(resolve => setTimeout(resolve, MORE_SITES_WAIT_MS + 300, { status: 'ok', models: [{ id: 'm1', title: 'Slow', url: 'https://meshy.ai/m1' }] }))
+      : thingport(c))
+    const started = performance.now()
+    const first = await search('src=more', slow)
+    assert.ok(performance.now() - started < MORE_SITES_WAIT_MS + 250, 'answered at the deadline')
+    assert.ok(!first.result.items.some(i => i.src === 'meshy'))
+    assert.deepEqual(first.result.notes, ['1 trending list is still loading from Thingport; it shows when you open the page again.'])
+    await new Promise(resolve => setTimeout(resolve, 400))
+    const next = await search('src=more', slow)
+    assert.deepEqual([next.calls.length, next.result.items.some(i => i.src === 'meshy')], [0, true], 'it finished into the cache')
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('newest sorts across sites by date', async () => {
+  const { result } = await search('q=newest-clip&sort=newest&src=printables,makerworld', directSites)
   assert.deepEqual(result.items.map(i => i.id), ['8', '1', '7', '3'])
 })
 
-test('a failing site is reported without blanking the other one', async () => {
-  const down = await searchVia('q=half-down', c => (isPrintables(c) ? printablesPage : new Error('HTTP 503')))
-  assert.ok(down.result !== 'next')
+test('a failing site is reported without blanking the others', async () => {
+  const down = await search('q=half-down&src=printables,makerworld', c => (host(c) === 'api.printables.com' ? printablesPage : new Error('HTTP 503')))
   assert.deepEqual(down.result.items.map(i => i.src), ['printables', 'printables'])
   assert.equal(down.result.errors.makerworld, 'HTTP 503')
 
-  const gql = await searchVia('q=graphql-error', c => (isPrintables(c) ? { errors: [{ message: 'Bad ordering' }] } : makerworldPage))
-  assert.ok(gql.result !== 'next')
-  assert.equal(gql.result.errors.printables, 'Bad ordering', 'GraphQL errors arrive with HTTP 200 and still count as a failure')
+  const gql = await search('q=graphql-error&src=printables,cults3d', c => ({ errors: [{ message: `Bad ${host(c)}` }] }))
+  assert.deepEqual(gql.result.errors, { printables: 'Bad api.printables.com', cults3d: 'Bad cults3d.com' },
+    'GraphQL errors arrive with HTTP 200 and still count as failures')
+  assert.equal(gql.result.hasMore, false, 'nothing came back')
 })
 
-test('each distinct upstream request is made once, failures included', async () => {
-  const first = await searchVia('q=cache-me', bothSites)
-  assert.equal(first.calls.length, 2)
-  assert.equal((await searchVia('q=cache-me', bothSites)).calls.length, 0, 'a repeat is answered from cache')
-  assert.equal((await searchVia('q=cache-me&page=1', bothSites)).calls.length, 2, 'another page is another request')
-  assert.equal((await searchVia('q=cache-me&free=1', bothSites)).calls.length, 1, 'free only changes the Printables request')
-
-  const browse = await searchVia('cat=art&sort=popular', bothSites)
-  assert.equal(browse.calls.length, 2)
-  assert.equal((await searchVia('cat=art&sort=newest', bothSites)).calls.filter(c => !isPrintables(c)).length, 0,
+test('each distinct upstream request is made once', async () => {
+  const both = 'src=printables,makerworld'
+  assert.equal((await search(`q=cache-me&${both}`, directSites)).calls.length, 2)
+  assert.equal((await search(`q=cache-me&${both}`, directSites)).calls.length, 0, 'a repeat is answered from cache')
+  assert.equal((await search(`q=cache-me&page=1&${both}`, directSites)).calls.length, 2, 'another page is another request')
+  assert.equal((await search(`q=cache-me&free=1&${both}`, directSites)).calls.length, 1, 'free only changes the Printables request')
+  assert.equal((await search(`cat=art&sort=popular&${both}`, directSites)).calls.length, 2)
+  assert.equal((await search(`cat=art&sort=newest&${both}`, directSites)).calls.filter(c => host(c) === 'api.bambulab.com').length, 0,
     'MakerWorld browsing ignores the sort, so it is the same request')
-
-  const failed = await searchVia('q=failing', () => new Error('HTTP 429'))
-  assert.equal(failed.calls.length, 2)
-  const retry = await searchVia('q=failing', bothSites)
-  assert.equal(retry.calls.length, 0, 'a failure is not retried straight away')
-  assert.ok(retry.result !== 'next')
-  assert.equal(retry.result.errors.printables, 'HTTP 429')
 })
 
 test('notes explain what a site could not do', async () => {
-  const notes = async (qs: string) => {
-    const { result } = await searchVia(qs, bothSites)
-    assert.ok(result !== 'next')
-    return result.notes
-  }
-  assert.deepEqual(await notes('q=notes-a&cat=toys'), ["MakerWorld can't filter a keyword search by category, so its results ignore the category."])
-  assert.deepEqual(await notes('cat=outdoor'), ['MakerWorld has no Sports & outdoor category, so it has no results here.'])
-  assert.deepEqual(await notes('q=notes-b&cat=outdoor'), ["MakerWorld can't filter a keyword search by category, so its results ignore the category."],
+  const notes = async (qs: string) => (await search(qs, directSites)).result.notes
+  assert.deepEqual(await notes('q=notes-a&cat=toys&src=makerworld'), ["MakerWorld can't filter a keyword search by category, so its results ignore the category."])
+  assert.deepEqual(await notes('cat=outdoor&src=makerworld'), ['MakerWorld has no Sports & outdoor category, so it has no results here.'])
+  assert.deepEqual(await notes('q=notes-b&cat=outdoor&src=makerworld'), ["MakerWorld can't filter a keyword search by category, so its results ignore the category."],
     'a keyword search skips MakerWorld categories, so outdoor still has MakerWorld results')
   assert.deepEqual(await notes('cat=outdoor&src=printables'), [], 'no MakerWorld, no MakerWorld notes')
+  assert.deepEqual(await notes('src=myminifactory'), ['MyMiniFactory has no trending list, so it shows its most popular models.'])
+  assert.deepEqual(await notes('q=notes-e&src=myminifactory'), [], 'a keyword search ranks by popularity everywhere')
+  assert.deepEqual(await notes('cat=art&src=myminifactory'), ['MyMiniFactory has no Art & design category, so it has no results here.'])
+  assert.deepEqual(await notes('q=notes-c&cat=miniatures&src=cults3d'), ['Cults3D has no Miniatures category, so it has no results here.'])
+  assert.deepEqual(await notes('q=notes-d&cat=art&src=cults3d'), [], 'Cults3D filters a keyword search by category')
 })
 
 test('only GET /api/models/search is handled; everything else passes through untouched', async () => {
@@ -173,16 +328,47 @@ test('only GET /api/models/search is handled; everything else passes through unt
   assert.equal(await fell('/api/models/search', 'POST'), true)
 })
 
-// Last, because it spends the per-minute budget the tests above share
-test('a site gets no more than UPSTREAM_PER_MINUTE requests a minute', async () => {
-  let made = 0
-  let refused: SearchResult | undefined
-  for (let i = 0; i <= UPSTREAM_PER_MINUTE && !refused; i++) {
-    const { result, calls } = await searchVia(`q=burst-${i}&src=printables`, () => printablesPage)
-    made += calls.length
-    if (result !== 'next' && result.errors.printables) refused = result
+// ── Caps and failure caching, on a mocked clock ─────────────────────────
+
+/** Run fn with Date at `iso`, a moment no earlier test reached: fresh caps, nothing cached. */
+async function at<T>(iso: string, fn: (advance: (ms: number) => void) => Promise<T>): Promise<T> {
+  mock.timers.enable({ apis: ['Date'], now: Date.parse(iso) })
+  try {
+    return await fn(ms => mock.timers.tick(ms))
+  } finally {
+    mock.timers.reset()
   }
-  assert.ok(refused, 'the cap kicks in')
-  assert.match(refused.errors.printables!, /paused printables/)
-  assert.ok(made <= UPSTREAM_PER_MINUTE, `made ${made} upstream calls`)
-})
+}
+
+test('a site gets exactly its per-minute cap, and a refusal is not cached', () => at('2030-01-01T00:00:00Z', async advance => {
+  const cap = SITES.find(s => s.key === 'printables')!.perMinute
+  for (let i = 0; i < cap; i++) assert.equal((await search(`q=minute-${i}&src=printables`, directSites)).calls.length, 1)
+  const refused = await search('q=minute-over&src=printables', directSites)
+  assert.deepEqual([refused.calls.length, refused.result.errors.printables],
+    [0, 'Nexus paused Printables requests to stay under its limit; try again in a minute'])
+  advance(60_000)
+  assert.equal((await search('q=minute-over&src=printables', directSites)).calls.length, 1, 'the next minute asks again')
+}))
+
+test('Cults3D also stops for the day after its daily cap', () => at('2030-02-01T00:00:00Z', async advance => {
+  const site = SITES.find(s => s.key === 'cults3d')!
+  for (let i = 0; i < site.perDay!; i++) {
+    if (i > 0 && i % site.perMinute === 0) advance(60_000)
+    assert.equal((await search(`q=day-${i}&src=cults3d`, directSites)).calls.length, 1, `request ${i}`)
+  }
+  advance(60_000)
+  const refused = await search('q=day-over&src=cults3d', directSites)
+  assert.deepEqual([refused.calls.length, refused.result.errors.cults3d],
+    [0, 'Nexus paused Cults3D requests to stay under its limit; try again tomorrow (UTC)'])
+  advance(24 * 3_600_000)
+  assert.equal((await search('q=day-over&src=cults3d', directSites)).calls.length, 1, 'a new UTC day starts afresh')
+}))
+
+test('a failure is kept for a minute, then retried', () => at('2030-03-01T00:00:00Z', async advance => {
+  assert.equal((await search('q=failing&src=printables', () => new Error('HTTP 429'))).calls.length, 1)
+  advance(59_000)
+  const kept = await search('q=failing&src=printables', directSites)
+  assert.deepEqual([kept.calls.length, kept.result.errors.printables], [0, 'HTTP 429'], 'not retried straight away')
+  advance(2_000)
+  assert.equal((await search('q=failing&src=printables', directSites)).calls.length, 1)
+}))

@@ -9,7 +9,7 @@ import { glancesMiddleware, initGlancesProxy } from './glances-proxy.ts'
 import { wolMiddleware, initWol, type WolConfig } from './wol.ts'
 import { videoDlMiddleware } from './video-dl-proxy.ts'
 import { initStatus, statusMiddleware } from './status.ts'
-import { modelsMiddleware } from './models.ts'
+import { modelsMiddleware } from './models/index.ts'
 
 const log = logger('server')
 const __dirname = dirname(fileURLToPath(import.meta.url))

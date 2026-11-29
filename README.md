@@ -40,7 +40,7 @@ You configure Nexus with one JSON file and a few environment variables. There is
 - **Containers.** Docker containers from every host's Glances, grouped by host, with CPU and memory. Search by name, image or host, and sort by CPU or memory.
 - **Network.** Receive and transmit history per interface, from 10 minutes to 24 hours, and Pi-hole v6 query stats.
 - **Media.** qBittorrent and NZBGet transfers, Sonarr and Radarr queues and missing counts, Prowlarr indexer totals, and the status of a self-hosted video downloader.
-- **Models.** One grid of 3D-printable models from Printables and MakerWorld: what's trending, or a keyword search, filtered by category, site and free-only and sorted by trending, popular, newest or best match. Each card links to the model, and with `THINGPORT_URL` set, an Import button sends it to [Thingport](https://github.com/TautvydasDerzinskas/Thingport).
+- **Models.** One grid of 3D-printable models from Printables and MakerWorld, plus MyMiniFactory and Cults3D when their keys are set: what's trending, or a keyword search, filtered by category, site and free-only and sorted by trending, popular, newest or best match. With a [Thingport](https://github.com/TautvydasDerzinskas/Thingport) token, the first page of Trending also lists what's trending on every other site Thingport supports, Thingiverse included. Each card links to the model, and with `THINGPORT_URL` set, an Import button sends it to Thingport.
 - **Wake-on-LAN and shutdown.** Wake one PC with a magic packet and shut it down over SSH. Both stay off until you set an API token.
 - **Keyboard and URLs.** `⌘K`, `Ctrl+K` or `/` opens a search over pages, services, containers and power actions. Keys `1` to `7` switch pages. Ranges, sorts and searches are kept in the URL, so you can bookmark a view.
 - **Stale data stays visible.** If a host stops answering, its last values stay on screen, marked with their age.
@@ -75,7 +75,7 @@ The browser uses these endpoints:
 | GET | `/api/pihole/stats` | Pi-hole summary stats |
 | GET | `/api/media/stats` | Stats for each media service, or an `error` for each one that failed or is not configured |
 | GET | `/api/video-dl` | Video downloader status |
-| GET | `/api/models/search` | Models from Printables and MakerWorld, merged, with an error per site that failed and notes on filters a site could not apply. Query: `q`, `cat`, `sort` (`trending`, `popular`, `newest`, `relevance`), `free=1`, `src` (comma-separated sites), `page` |
+| GET | `/api/models/search` | Models from every configured site, merged, with an error per site that failed, notes on filters a site could not apply, the configured sites, and whether a next page may have more. Query: `q`, `cat`, `sort` (`trending`, `popular`, `newest`, `relevance`), `free=1`, `src` (comma-separated site keys, `more` for Thingport's lists), `page` |
 | GET | `/api/wol/status` | `{ "name": ..., "online": ... }` |
 | POST | `/api/wol/wake` | Sends the magic packet. Needs `X-Nexus-Token`. |
 | POST | `/api/wol/shutdown` | Runs the SSH shutdown. Needs `X-Nexus-Token`. |
@@ -90,8 +90,8 @@ The `/api/wol/*` endpoints exist only when `config.json` has a valid `wol` block
 - **The Glances proxy is read-only.** It forwards GET requests for `cpu`, `mem`, `fs`, `network`, `uptime` and `containers` (and their `/history`) and refuses everything else. It does not follow redirects.
 - **Wake and shutdown need a token.** Both stay disabled until `NEXUS_API_TOKEN` is set. The browser stores the token in local storage and sends it in a header, so serve Nexus over HTTPS if the token crosses a network you do not trust.
 - **The container does not run as root.** It runs as the image's `node` user (UID 1000).
-- **Third-party requests.** The browser loads fonts from Google Fonts and service icons from jsDelivr, and the Models page loads thumbnails from Printables and MakerWorld. Everything else comes from your Nexus server.
-- **Model searches reach two outside sites.** While the Models page is open, the server queries Printables and MakerWorld (`api.bambulab.com`) for it, without any account. Any client that can reach Nexus can trigger these queries, so they are bounded: each distinct upstream request is cached for 10 minutes (a failed one for 1 minute), and each site gets at most 30 requests a minute. Upstream text is coerced to plain strings and numbers, and only `https` thumbnails reach the browser.
+- **Third-party requests.** The browser loads fonts from Google Fonts and service icons from jsDelivr, and the Models page loads thumbnails from the model sites' own image hosts (any `https` host a site or Thingport names). Everything else comes from your Nexus server.
+- **Model searches reach outside sites.** While the Models page is open, the server queries Printables and MakerWorld (`api.bambulab.com`) without any account, MyMiniFactory and Cults3D with your keys, and your Thingport instance with its read-only token. Keys and tokens stay on the server. Any client that can reach Nexus can trigger these queries, so they are bounded: each distinct upstream request is cached for 10 minutes (a failed one for 1 minute; a request refused by a cap is never cached), and each site has a request cap: 30 a minute for Printables, MakerWorld and MyMiniFactory, 10 a minute and 300 a day for Cults3D (under its small quota), and 60 a minute shared by all of Thingport's lists (18 per uncached first page). The Cults3D daily cap protects your account, which means a client on your network can use it up and pause Cults3D for everyone until midnight UTC. Upstream text is coerced to plain strings and numbers, and only `https` links and thumbnails reach the browser.
 
 ## Limitations
 
@@ -101,6 +101,7 @@ Check these before you run it yourself.
 - **Glances 4 only.** Nexus calls the Glances REST API v4 (`/api/4`). Glances 5 moves it to `/api/5`, which Nexus does not call.
 - **One Wake-on-LAN machine.** Shutdown only works on Windows with OpenSSH Server.
 - **Fixed integrations.** Adding a service means writing a server module and a Svelte component.
+- **Thingiverse only through Thingport.** Thingiverse's API sits behind a Cloudflare check that turns away Node's `fetch`, even with an app token, so Nexus can't search it. Thingport gets past it, so with `THINGPORT_TOKEN` set Thingiverse appears under More sites (trending only).
 - **Short history.** The server keeps the last 30 checks per service (15 minutes) in memory and loses them on restart. Charts show the history Glances keeps plus what the open tab has collected.
 - **Dark theme and English only.**
 - **No published image.** You build the Docker image from this repository.
@@ -247,6 +248,9 @@ For every `*_URL`, give the base URL of the service. Nexus adds the API path its
 | `HOMEPAGE_VAR_PROWLARR_KEY` | Prowlarr API key |
 | `VIDEO_DL_1_URL` | Video downloader API URL. See [the FAQ](#faq). |
 | `THINGPORT_URL` | Thingport base URL, e.g. `https://models.example.com`. Adds an Import button to each model on the Models page. Unset, the button is hidden. |
+| `THINGPORT_TOKEN` | A Thingport API token (Profile → API token) with only the `dashboard` scope. With `THINGPORT_URL`, adds **More sites**: Thingport's trending list for every site Nexus doesn't search directly. |
+| `MYMINIFACTORY_KEY` | MyMiniFactory API key, from [Settings → Developer](https://www.myminifactory.com/settings/developer/application). Adds MyMiniFactory. |
+| `CULTS3D_USER`, `CULTS3D_KEY` | Your Cults3D nickname and an API key from [cults3d.com/en/api/keys](https://cults3d.com/en/api/keys). Adds Cults3D. |
 | `NEXUS_API_TOKEN` | Required for wake and shutdown. Unset, both actions answer `503` and stay disabled. |
 | `CONFIG_PATH` | Config file path (default `/config/config.json`) |
 | `PORT` | Server port (default `3000`) |
@@ -493,9 +497,14 @@ nexus/
 │   ├── wol.ts              # Magic packet, Pi-hole status, SSH shutdown
 │   ├── status.ts           # Service checks and history (/api/status)
 │   ├── status.test.ts      # Tests for the up/down rule
-│   ├── models.ts           # Printables + MakerWorld search (/api/models/search)
-│   ├── models.test.ts      # Tests for the search, cache and rate cap
-│   ├── models-catalog.json # Sites, sorts and categories, shared with the Models page
+│   ├── models/             # Model search (/api/models/search)
+│   │   ├── index.ts        # Site registry, cache, request caps, merge, endpoint
+│   │   ├── common.ts       # Shared types and upstream-data coercion
+│   │   ├── catalog.json    # Sites, sorts and categories, shared with the Models page
+│   │   └── <site>.ts       # One per site: Printables, MakerWorld, MyMiniFactory, Cults3D, Thingport
+│   ├── models.test.ts      # Tests for every site's requests and mapping, the cache and the caps
+│   ├── models-partial.test.ts       # A server with only some site credentials
+│   ├── models-unconfigured.test.ts  # A server with none
 │   ├── http.ts             # Fetch timeout, TTL cache, JSON endpoint helper
 │   └── log.ts              # Levelled logger
 ├── src/
