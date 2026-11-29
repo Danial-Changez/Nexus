@@ -235,7 +235,6 @@
   tr.dimmed td { color: var(--muted-foreground); }
   tr.dimmed .c-name { font-weight: 500; }
 
-  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   .skeleton-table { display: flex; flex-direction: column; gap: 0.9rem; padding: 1rem; }
 

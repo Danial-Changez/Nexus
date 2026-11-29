@@ -56,6 +56,8 @@
   /* Baseline for slotted stat blocks; deliberately low-specificity so
      page-scoped overrides always win */
   :global(.page-stat) { text-align: right; }
+  /* Once the header wraps, the stats sit under the title, so they line up with it */
+  @media (max-width: 640px) { :global(.page-stat) { text-align: left; } }
 
   :global(.page-stat-value) {
     font-size: var(--text-lg);

@@ -134,6 +134,8 @@ body {
 }
 .stale-note.warn { color: var(--warn); }
 
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 /* ── Search box, empty state, secondary button (Containers, Models) ── */
 .search-wrap { position: relative; flex: 1; max-width: 360px; }
 
