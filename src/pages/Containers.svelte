@@ -198,22 +198,6 @@
 <style>
   .controls-bar { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }
 
-  .search-wrap { position: relative; flex: 1; max-width: 360px; }
-
-  .search-icon {
-    position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
-    pointer-events: none; display: flex; color: var(--muted-foreground);
-  }
-
-  .search-input {
-    width: 100%; min-height: 2.25rem; padding: 0 10px 0 32px; font: inherit; font-size: var(--text-sm);
-    color: var(--foreground);
-    background: color-mix(in oklch, var(--input) 80%, transparent); border: none;
-    border-radius: var(--radius); outline: none; transition: box-shadow 150ms ease;
-  }
-  .search-input::placeholder { color: var(--muted-foreground); }
-  .search-input:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
-
   .table-wrap { overflow-x: auto; }
 
   table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
@@ -255,20 +239,7 @@
 
   .skeleton-table { display: flex; flex-direction: column; gap: 0.9rem; padding: 1rem; }
 
-  .loading-state, .empty-state { text-align: center; padding: 3rem 1rem; color: var(--muted-foreground); }
-  .empty-icon { display: inline-flex; margin-bottom: 1rem; opacity: 0.5; color: var(--muted-foreground); }
-  .empty-hint { font-size: var(--text-sm); display: block; margin-top: 0.5rem; }
-
-  .clear-btn {
-    margin-top: 0.75rem; min-height: 2.25rem; padding: 0 1rem; font: inherit; font-size: var(--text-sm); font-weight: 500;
-    color: var(--foreground); background: color-mix(in oklch, var(--card) 70%, transparent);
-    border: 1px solid color-mix(in oklch, var(--border) 80%, transparent); border-radius: var(--radius);
-    box-shadow: var(--button-shadow); cursor: pointer;
-  }
-  .clear-btn:hover { background: color-mix(in oklch, var(--muted) 40%, transparent); border-color: var(--border); }
-
   @media (max-width: 640px) {
-    .search-wrap { max-width: none; }
     th, td { padding: 0.5rem 0.6rem; }
   }
 </style>
