@@ -11,7 +11,7 @@
 <div class="selector" role="group">
   {#each options as o (o.key ?? o.label)}
     {@const k = o.key ?? o.label}
-    <button class="btn" class:active={value === k} aria-pressed={value === k} onclick={() => onselect(k)}>{o.label}</button>
+    <button type="button" class="btn" class:active={value === k} aria-pressed={value === k} onclick={() => onselect(k)}>{o.label}</button>
   {/each}
 </div>
 
