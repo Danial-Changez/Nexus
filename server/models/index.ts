@@ -15,7 +15,7 @@
 import type { IncomingMessage, ServerResponse } from 'http'
 import { logger } from '../log.ts'
 import catalog from './catalog.json' with { type: 'json' }
-import { CATEGORIES, type Model, type SearchParams, type Site, type Sort, type UpstreamRequest } from './common.ts'
+import { CATEGORIES, COUNT_SORT, isCountSort, type Model, type SearchParams, type Site, type Sort, type UpstreamRequest } from './common.ts'
 import { cults3d } from './cults3d.ts'
 import { makerworld } from './makerworld.ts'
 import { myminifactory } from './myminifactory.ts'
@@ -89,6 +89,7 @@ function capReached(site: Site): 'minute' | 'day' | null {
 function cachedRun(site: Site, req: UpstreamRequest): Promise<Model[]> {
   const hit = cache.get(req.key)
   if (hit && hit.expires > Date.now()) return hit.value
+  if (req.unavailable) return Promise.reject(new Error(req.unavailable))
   const cap = capReached(site)
   // Not cached: a refusal costs nothing upstream, and caching it would let one client fill the cache with them
   if (cap) return Promise.reject(new Error(`Nexus paused ${site.label} requests to stay under its limit; try again ${cap === 'day' ? 'tomorrow (UTC)' : 'in a minute'}`))
@@ -107,11 +108,16 @@ const deadline = (ms: number) => new Promise<typeof LATE>(resolve => setTimeout(
 // ── Merge and endpoint ──────────────────────────────────────────────────
 
 /**
- * Interleave each list's own ranking, since like counts aren't comparable
- * across sites. "Newest" sorts by date instead.
+ * Interleave each list's own ranking, since popularity scores aren't
+ * comparable across sites. "Newest" sorts the page by date, and the count
+ * sorts by that count (a site that doesn't report it goes last).
  */
 function merge(results: Model[][], sort: Sort): Model[] {
   if (sort === 'newest') return results.flat().sort((a, b) => b.date.localeCompare(a.date))
+  if (isCountSort(sort)) {
+    const field = COUNT_SORT[sort]
+    return results.flat().sort((a, b) => (b[field] ?? -1) - (a[field] ?? -1))
+  }
   const merged: Model[] = []
   const longest = Math.max(0, ...results.map(r => r.length))
   for (let i = 0; i < longest; i++) for (const r of results) if (i < r.length) merged.push(r[i])

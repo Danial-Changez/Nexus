@@ -2,7 +2,11 @@
 
 import catalog from './catalog.json' with { type: 'json' }
 
-export type Sort = 'trending' | 'popular' | 'newest' | 'relevance'
+export type Sort = 'trending' | 'popular' | 'newest' | 'relevance' | 'liked' | 'downloaded'
+/** The sorts by a count, and the Model field each one counts (the merged page is ordered by it too) */
+export const COUNT_SORT = { liked: 'likes', downloaded: 'downloads' } as const
+export type CountSort = keyof typeof COUNT_SORT
+export const isCountSort = (sort: Sort): sort is CountSort => Object.hasOwn(COUNT_SORT, sort)
 export type Category = (typeof catalog.categories)[number]
 
 export const PAGE_SIZE = 24
@@ -37,6 +41,8 @@ export interface UpstreamRequest {
   site: string
   key: string
   run: () => Promise<Model[]>
+  /** Why it can't be sent at all; refused without caching or counting against the caps */
+  unavailable?: string
 }
 
 export interface Site {

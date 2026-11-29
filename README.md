@@ -40,7 +40,7 @@ You configure Nexus with one JSON file and a few environment variables. There is
 - **Containers.** Docker containers from every host's Glances, grouped by host, with CPU and memory. Search by name, image or host, and sort by CPU or memory.
 - **Network.** Receive and transmit history per interface, from 10 minutes to 24 hours, and Pi-hole v6 query stats.
 - **Media.** qBittorrent and NZBGet transfers, Sonarr and Radarr queues and missing counts, Prowlarr indexer totals, and the status of a self-hosted video downloader.
-- **Models.** One grid of 3D-printable models from Printables and MakerWorld, plus MyMiniFactory and Cults3D when their keys are set: what's trending, or a keyword search, filtered by category, site and free-only and sorted by trending, popular, newest or best match. With a [Thingport](https://github.com/TautvydasDerzinskas/Thingport) token, the first page of Trending also lists what's trending on every other site Thingport supports, Thingiverse included. Each card links to the model, and with `THINGPORT_URL` set, an Import button sends it to Thingport.
+- **Models.** One grid of 3D-printable models from Printables and MakerWorld, plus MyMiniFactory and Cults3D when their keys are set: what's trending, or a keyword search, filtered by category, site and free-only and sorted by trending, popular, newest, best match, most liked or most downloaded. With a [Thingport](https://github.com/TautvydasDerzinskas/Thingport) token, the first page of Trending also lists what's trending on every other site Thingport supports, Thingiverse included. Each card links to the model, and with `THINGPORT_URL` set, an Import button sends it to Thingport.
 - **Wake-on-LAN and shutdown.** Wake one PC with a magic packet and shut it down over SSH. Both stay off until you set an API token.
 - **Keyboard and URLs.** `⌘K`, `Ctrl+K` or `/` opens a search over pages, services, containers and power actions. Keys `1` to `7` switch pages. Ranges, sorts and searches are kept in the URL, so you can bookmark a view.
 - **Stale data stays visible.** If a host stops answering, its last values stay on screen, marked with their age.
@@ -75,7 +75,7 @@ The browser uses these endpoints:
 | GET | `/api/pihole/stats` | Pi-hole summary stats |
 | GET | `/api/media/stats` | Stats for each media service, or an `error` for each one that failed or is not configured |
 | GET | `/api/video-dl` | Video downloader status |
-| GET | `/api/models/search` | Models from every configured site, merged, with an error per site that failed, notes on filters a site could not apply, the configured sites, and whether a next page may have more. Query: `q`, `cat`, `sort` (`trending`, `popular`, `newest`, `relevance`), `free=1`, `src` (comma-separated site keys, `more` for Thingport's lists), `page` |
+| GET | `/api/models/search` | Models from every configured site, merged, with an error per site that failed, notes on filters a site could not apply, the configured sites, and whether a next page may have more. Query: `q`, `cat`, `sort` (`trending`, `popular`, `newest`, `relevance`, `liked`, `downloaded`), `free=1`, `src` (comma-separated site keys, `more` for Thingport's lists), `page` |
 | GET | `/api/wol/status` | `{ "name": ..., "online": ... }` |
 | POST | `/api/wol/wake` | Sends the magic packet. Needs `X-Nexus-Token`. |
 | POST | `/api/wol/shutdown` | Runs the SSH shutdown. Needs `X-Nexus-Token`. |

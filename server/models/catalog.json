@@ -27,7 +27,9 @@
     { "key": "trending", "label": "Trending" },
     { "key": "popular", "label": "Popular" },
     { "key": "newest", "label": "Newest" },
-    { "key": "relevance", "label": "Best match" }
+    { "key": "relevance", "label": "Best match" },
+    { "key": "liked", "label": "Most liked" },
+    { "key": "downloaded", "label": "Most downloaded" }
   ],
   "categories": [
     { "key": "household", "label": "Household", "printables": "3", "makerworld": "category_400", "myminifactory": "57", "cults3dId": "Q2F0ZWdvcnkvMzA", "cults3dSlug": "home" },

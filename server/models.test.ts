@@ -13,11 +13,12 @@ Object.assign(process.env, {
 })
 const { modelsMiddleware, parseParams, SITES, MORE_SITES_WAIT_MS } = await import('./models/index.ts')
 const { PAGE_SIZE, weekAgo } = await import('./models/common.ts')
-const { printablesVariables } = await import('./models/printables.ts')
+const { printablesVariables, printablesListVariables } = await import('./models/printables.ts')
 const { makerworldUrl } = await import('./models/makerworld.ts')
 const { myminifactoryQuery } = await import('./models/myminifactory.ts')
 const { cults3dRequest } = await import('./models/cults3d.ts')
 type SearchResult = import('./models/index.ts').SearchResult
+const { default: catalog } = await import('./models/catalog.json', { with: { type: 'json' } })
 
 // The module caches upstream requests for the whole process, so every test
 // searches for its own keywords; reusing one would answer from cache. Tests
@@ -35,6 +36,16 @@ test('query params are clamped to what the configured sites accept', () => {
   assert.deepEqual(params('src=').src, ALL, 'no site means every configured one')
   assert.deepEqual(params('src=cults3d,printables,printables').src, ['printables', 'cults3d'], 'repeats count once, in site order')
   assert.deepEqual(SITES.map(s => s.key), ALL)
+})
+
+test('every sort in the catalog is one every site can build a request for', () => {
+  // parseParams trusts the catalog's sort keys, so a key a site's mapping lacks would throw here
+  // (the mappings' Record types catch the rest at compile time)
+  for (const sort of catalog.sorts.map(s => s.key)) {
+    const p = params(`sort=${sort}`)
+    assert.equal(p.sort, sort)
+    for (const site of SITES) assert.doesNotThrow(() => site.requests(p), `${site.key} with sort=${sort}`)
+  }
 })
 
 test('each sort and filter maps onto what each site supports', () => {
@@ -83,6 +94,17 @@ test('each sort and filter maps onto what each site supports', () => {
   assert.deepEqual(cv('sort=popular'), ['BY_DOWNLOADS', null])
   assert.deepEqual(cv('sort=newest'), ['BY_PUBLICATION', null])
   assert.equal(cults3dRequest(params('cat=miniatures')), null, 'no Cults3D equivalent')
+
+  // The count sorts
+  assert.deepEqual(printablesListVariables({ ...params('cat=toys&free=1'), sort: 'liked' }), { limit: PAGE_SIZE, ordering: '-likes_count', categoryId: '30', paid: 'free' })
+  assert.equal(printablesListVariables({ ...params(''), sort: 'downloaded' }).ordering, '-download_count')
+  assert.deepEqual(pv('q=x&sort=liked'), ['popular', null], 'a keyword search can\'t order by a count')
+  assert.match(makerworldUrl(params('sort=liked'))!, /\/design2\?keyword=&orderBy=likeCount&/, 'browsing by a count is a keyword-less search')
+  assert.match(makerworldUrl(params('q=clip&sort=downloaded'))!, /keyword=clip&orderBy=downloadCount&/)
+  assert.match(makerworldUrl(params('sort=liked&cat=toys'))!, /navKey=category_800/, "a category browse keeps the category's own list")
+  assert.equal(mmf('sort=liked'), 'q=&page=1&per_page=24&sort=popularity')
+  assert.deepEqual(cv('sort=liked'), ['BY_LIKES', null])
+  assert.deepEqual(cv('q=vase&sort=downloaded'), ['BY_DOWNLOADS', null])
 })
 
 interface Call { url: string; method: string; headers: Record<string, string>; body: any }
@@ -279,6 +301,59 @@ test('a slow Thingport list is left for next time instead of holding up the page
   }
 })
 
+test('Printables pages its most liked list by the cursor each page returns', async () => {
+  const listPage = (cursor: string, ids: number[]) => ({ data: { result: { cursor, items: ids.map(id => ({ id, name: `m${id}`, likesCount: 100 - id })) } } })
+  const first = await search('sort=liked&cat=art&src=printables', () => listPage('after-0', [1, 2]))
+  assert.match(first.calls[0].body.query, /morePrints\(/)
+  assert.deepEqual([first.calls[0].body.variables.cursor, first.calls[0].body.variables.ordering], [null, '-likes_count'])
+  const second = await search('sort=liked&cat=art&src=printables&page=1', () => listPage('after-1', [3]))
+  assert.equal(second.calls[0].body.variables.cursor, 'after-0', 'page 2 continues from page 1')
+  assert.deepEqual(second.result.items.map(i => i.id), ['3'])
+  const jump = await search('sort=liked&cat=art&src=printables&page=5', () => listPage('x', [9]))
+  assert.deepEqual([jump.calls.length, jump.result.errors.printables], [0, "Printables can't jump to this page of the list; reload to start from page 1"],
+    'a page whose cursor is unknown is refused, not walked to')
+  for (const page of [2, 3]) await search(`sort=liked&cat=art&src=printables&page=${page}`, () => listPage(`after-${page}`, [10 + page]))
+  const later = await search('sort=liked&cat=art&src=printables&page=5', () => listPage('after-5', [15]))
+  assert.deepEqual([later.calls.length, later.result.items.map(i => i.id)], [2, ['15']],
+    'the refusal was not cached: once page 4 is reachable, page 5 resumes from it')
+})
+
+test('a failed Printables page is resumed past, and the end of a list ends the scroll', async () => {
+  const page = (cursor: string | null, ids: number[]) => ({ data: { result: { cursor, items: ids.map(id => ({ id, name: `m${id}` })) } } })
+  await search('sort=downloaded&cat=household&src=printables', () => page('c0', [1]))
+  assert.equal((await search('sort=downloaded&cat=household&src=printables&page=1', () => new Error('HTTP 502'))).result.errors.printables, 'HTTP 502')
+  const resumed = await search('sort=downloaded&cat=household&src=printables&page=2', c => (c.body.variables.cursor === 'c0' ? page('c1', [2]) : page(null, [3])))
+  assert.deepEqual(resumed.calls.map(c => c.body.variables.cursor), ['c0', 'c1'], 'page 2 resumes from page 1 instead of losing the rest of the scroll')
+  assert.deepEqual([resumed.result.items.map(i => i.id), resumed.result.hasMore], [['3'], true])
+  const end = await search('sort=downloaded&cat=household&src=printables&page=3', () => page('never', [9]))
+  assert.deepEqual([end.calls.length, end.result.items.length, end.result.errors, end.result.hasMore], [0, 0, {}, false],
+    'page 2 had no next cursor, so page 3 is the end, not an error')
+})
+
+test('two Printables lists scrolled at once keep their own cursors', async () => {
+  const page = (cursor: string) => ({ data: { result: { cursor, items: [{ id: 1, name: 'm' }] } } })
+  await search('sort=liked&cat=fashion&src=printables', () => page('fashion-1'))
+  await search('sort=liked&cat=education&src=printables', () => page('education-1'))
+  const next = await search('sort=liked&cat=fashion&src=printables&page=1', () => page('fashion-2'))
+  assert.deepEqual(next.calls.map(c => c.body.variables.cursor), ['fashion-1'])
+})
+
+test('the count sorts order the merged page by that count', async () => {
+  const liked = await search('q=count-sort&sort=liked&src=printables,makerworld,myminifactory', directSites)
+  assert.deepEqual(liked.result.items.map(i => i.likes), [3000, 12, 5, 0, 0, 0, 0], 'most liked first, across sites')
+  const printablesCall = liked.calls.find(c => host(c) === 'api.printables.com')!
+  assert.match(printablesCall.body.query, /searchPrints2/, 'a keyword search stays on search, which keeps the keyword')
+  assert.equal(printablesCall.body.variables.query, 'count-sort')
+  const nullsLast = await search('q=nulls-last&sort=downloaded&src=myminifactory,cults3d', directSites)
+  assert.deepEqual(nullsLast.result.items.map(i => i.downloads), [120, 0, null, null, null], 'unknown downloads go after a real 0')
+  const downloaded = await search('q=count-sort&sort=downloaded&src=printables,myminifactory', directSites)
+  assert.deepEqual(downloaded.result.items.map(i => i.downloads), [9, 0, null, null, null], "a site that doesn't report downloads goes last")
+  assert.deepEqual(downloaded.result.notes, [
+    "Printables can't sort a keyword search by downloads, so it ranks matches by popularity.",
+    "MyMiniFactory can't sort by downloads, so it shows its most popular models.",
+  ])
+})
+
 test('newest sorts across sites by date', async () => {
   const { result } = await search('q=newest-clip&sort=newest&src=printables,makerworld', directSites)
   assert.deepEqual(result.items.map(i => i.id), ['8', '1', '7', '3'])
@@ -318,6 +393,10 @@ test('notes explain what a site could not do', async () => {
   assert.deepEqual(await notes('cat=art&src=myminifactory'), ['MyMiniFactory has no Art & design category, so it has no results here.'])
   assert.deepEqual(await notes('q=notes-c&cat=miniatures&src=cults3d'), ['Cults3D has no Miniatures category, so it has no results here.'])
   assert.deepEqual(await notes('q=notes-d&cat=art&src=cults3d'), [], 'Cults3D filters a keyword search by category')
+  assert.deepEqual(await notes('sort=liked&cat=toys&src=makerworld'), ["MakerWorld can't sort a category by likes, so it shows the category's trending models."])
+  assert.deepEqual(await notes('sort=liked&cat=outdoor&src=makerworld'), ['MakerWorld has no Sports & outdoor category, so it has no results here.'], 'one note per reason')
+  assert.deepEqual(await notes('sort=liked&src=printables'), [], 'browsing Printables sorts by likes itself')
+  assert.deepEqual(await notes('cat=art&sort=liked&src=myminifactory'), ['MyMiniFactory has no Art & design category, so it has no results here.'])
 })
 
 test('only GET /api/models/search is handled; everything else passes through untouched', async () => {

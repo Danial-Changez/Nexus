@@ -21,7 +21,7 @@ export function cults3dRequest(p: SearchParams): { query: string; variables: Rec
   if (category && !category.cults3dId) return null
   // Trending is the most downloaded of the last week while browsing; with a keyword that window
   // leaves too little, so it ranks every match (as on Printables)
-  const sort = p.sort === 'newest' ? 'BY_PUBLICATION' : p.sort === 'relevance' && p.q ? 'BY_RELEVANCE' : 'BY_DOWNLOADS'
+  const sort = p.sort === 'newest' ? 'BY_PUBLICATION' : p.sort === 'liked' ? 'BY_LIKES' : p.sort === 'relevance' && p.q ? 'BY_RELEVANCE' : 'BY_DOWNLOADS'
   const week = !p.q && (p.sort === 'trending' || p.sort === 'relevance')
   const variables = {
     limit: PAGE_SIZE,

@@ -1,7 +1,7 @@
 /** MyMiniFactory: API v2 with an application key (MYMINIFACTORY_KEY). */
 
 import { fetchJson } from '../http.ts'
-import { CATEGORIES, count, httpsUrl, isoDate, missingCategory, PAGE_SIZE, siteLabel, text, type Model, type SearchParams, type Site } from './common.ts'
+import { CATEGORIES, count, COUNT_SORT, httpsUrl, isCountSort, isoDate, missingCategory, PAGE_SIZE, siteLabel, text, type Model, type SearchParams, type Site } from './common.ts'
 
 const API = 'https://www.myminifactory.com/api/v2/search' // needs page=; without it the list comes back empty
 const KEY = process.env.MYMINIFACTORY_KEY || ''
@@ -56,6 +56,9 @@ export const myminifactory: Site = {
     const notes = missingCategory('myminifactory', p, 'myminifactory')
     // With a keyword, trending ranks matches by popularity on every site, so only browsing needs saying
     if (p.sort === 'trending' && !p.q && !notes.length) notes.push('MyMiniFactory has no trending list, so it shows its most popular models.')
+    if (isCountSort(p.sort) && !notes.length) {
+      notes.push(`MyMiniFactory can't sort by ${COUNT_SORT[p.sort]}, so it shows its most popular models.`)
+    }
     return notes
   },
 }

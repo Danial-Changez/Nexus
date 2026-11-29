@@ -3,7 +3,6 @@
   import { getParam, setParam } from '../lib/utils/hash.js'
   import Icon from '../lib/components/Icon.svelte'
   import PageHeader from '../lib/components/PageHeader.svelte'
-  import Selector from '../lib/components/Selector.svelte'
   import catalog from '../../server/models/catalog.json'
 
   interface Model {
@@ -107,7 +106,8 @@
       const fresh: Model[] = []
       for (const m of data.items) if (!seen.has(key(m))) { seen.add(key(m)); fresh.push(m) }
       items = [...items, ...fresh]
-      // A page where every site failed waits for Try again; Free only can empty a page while the sites still have more, so "done" is the server's call
+      // "Done" is the server's call: Free only can empty a page while the sites still have more.
+      // A page where every site failed waits for Try again instead.
       stalled = !data.hasMore && errors.length > 0
       if (!stalled) page++
       done = !data.hasMore && !stalled
@@ -121,10 +121,14 @@
     }
   }
 
-  // Any filter change starts a new search
+  // Any filter change starts a new search, after a pause so that arrowing through a select's
+  // options searches once, not per option. The change cancels the search in flight at once,
+  // and `loading` keeps the scroll observer from fetching a page of the old results meanwhile.
   $effect(() => {
     void [q, cat, sort, free, src.join(',')]
-    untrack(() => load(true))
+    untrack(() => { seq++; loading = true })
+    const timer = setTimeout(() => untrack(() => load(true)), 150)
+    return () => clearTimeout(timer)
   })
 
   // Load the next page as the end of the grid scrolls near. The observer is
@@ -173,6 +177,10 @@
   let filtered = $derived(Boolean(q || cat || free || chosen.length))
 </script>
 
+{#snippet chevron()}
+  <svg class="chevron" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+{/snippet}
+
 <PageHeader title="Models" subtitle="Trending and search across 3D-model sites">
   {#if items.length}
     <div class="page-stat">
@@ -196,11 +204,21 @@
       oninput={() => { if (!draft) q = '' }}
     />
   </div>
-  <select class="select" bind:value={cat} aria-label="Category">
-    <option value="">All categories</option>
-    {#each catalog.categories as c (c.key)}<option value={c.key}>{c.label}</option>{/each}
-  </select>
-  <Selector options={catalog.sorts} value={sort} onselect={k => sort = k} />
+  <label class="select-wrap">
+    <span class="visually-hidden">Category</span>
+    <select class="select" bind:value={cat}>
+      <option value="">All categories</option>
+      {#each catalog.categories as c (c.key)}<option value={c.key}>{c.label}</option>{/each}
+    </select>
+    {@render chevron()}
+  </label>
+  <label class="select-wrap">
+    <span class="visually-hidden">Sort</span>
+    <select class="select" bind:value={sort}>
+      {#each catalog.sorts as s (s.key)}<option value={s.key}>{s.label}</option>{/each}
+    </select>
+    {@render chevron()}
+  </label>
   <div class="toggles" role="group" aria-label="Sources and price">
     {#each sites as s (s.key)}
       <button
@@ -263,22 +281,31 @@
   .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 1rem; }
   .search-wrap { flex: 1 1 260px; max-width: 420px; }
 
+  /* Arcane's select trigger: px-3, a gap-2 and a muted 16px chevron, not the browser's arrow on the edge */
+  .select-wrap { position: relative; display: inline-flex; }
   .select {
-    min-height: 2.25rem; padding: 0 0.75rem; font: inherit; font-size: var(--text-sm); color: var(--foreground);
-    background: color-mix(in oklch, var(--input) 80%, transparent); border: none; border-radius: var(--radius);
-    outline: none; cursor: pointer;
+    appearance: none; min-height: 2.25rem; width: 100%; padding: 0 2.25rem 0 0.75rem;
+    font: inherit; font-size: var(--text-sm); color: var(--foreground);
+    background: color-mix(in oklch, var(--input) 80%, transparent); border-radius: var(--radius);
+    /* A transparent border, not none: forced-colors mode draws it, so the box stays visible */
+    border: 1px solid transparent; outline: none;
+    cursor: pointer; transition: background-color 150ms ease;
   }
+  .select:hover { background: color-mix(in oklch, var(--input) 90%, transparent); }
   .select option { background: var(--card); color: var(--foreground); }
-  .select:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
+  /* The ring for normal mode; the transparent outline is what forced-colors mode shows instead */
+  .select:focus-visible { box-shadow: 0 0 0 2px var(--ring); outline: 2px solid transparent; outline-offset: 2px; }
+  .chevron { position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--muted-foreground); }
 
   .toggles { display: flex; flex-wrap: wrap; gap: 0.4rem; }
   .toggle {
     display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 0.85rem;
     font: inherit; font-size: var(--text-xs); font-weight: 500; color: var(--muted-foreground);
     background: transparent; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer;
-    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, transform 160ms ease-out;
   }
   .toggle:hover { color: var(--foreground); }
+  .toggle:active, .btn:active, .more:active:not(:disabled) { transform: scale(0.97); }
   .toggle[aria-pressed='true'] {
     color: var(--primary-text); border-color: color-mix(in oklch, var(--primary) 45%, transparent);
     background: color-mix(in oklch, var(--primary) 12%, transparent);
@@ -291,8 +318,11 @@
   .model:hover { border-color: var(--border); }
 
   .thumb { position: relative; display: block; aspect-ratio: 4 / 3; background: oklch(1 0 0 / 4%); overflow: hidden; }
-  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 300ms ease-out; }
-  .model:hover .thumb img { transform: scale(1.03); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 250ms cubic-bezier(0.23, 1, 0.32, 1); }
+  /* Only a real pointer hovers; on touch a tap would trigger it */
+  @media (hover: hover) and (pointer: fine) {
+    .model:hover .thumb img { transform: scale(1.03); }
+  }
   .thumb.skeleton { height: auto; border-radius: 0; }
 
   .badge, .paid {
@@ -318,17 +348,20 @@
     flex: 1; display: inline-flex; align-items: center; justify-content: center; min-height: 2rem;
     font-size: var(--text-xs); font-weight: 600; text-decoration: none; color: var(--foreground);
     border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--button-shadow);
-    transition: background-color 150ms ease;
+    transition: background-color 150ms ease, transform 160ms ease-out;
   }
   .btn:hover { background: var(--accent); }
   .btn.primary { color: var(--primary-foreground); background: var(--primary); border-color: transparent; }
   .btn.primary:hover { background: color-mix(in oklch, var(--primary) 85%, white); }
 
   .sentinel { height: 1px; }
-  .more { display: block; margin: 1.25rem auto 0; }
+  .more { display: block; margin: 1.25rem auto 0; transition: transform 160ms ease-out; }
 
   @media (max-width: 640px) {
     .search-wrap { flex-basis: 100%; }
+    /* Category and sort share a row while both fit ("Most downloaded" needs ~9.5rem); the toggles get the next */
+    .select-wrap { flex: 1 1 9.5rem; min-width: 0; }
+    .toggles { flex-basis: 100%; }
   }
   @media (max-width: 480px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
