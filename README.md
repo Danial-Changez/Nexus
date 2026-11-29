@@ -54,13 +54,13 @@ You configure Nexus with one JSON file and a few environment variables. There is
 
 ## How it works
 
-![UML component diagram of Nexus: the browser SPA uses the Express server's REST API, and each server component depends on one upstream system](docs/architecture.drawio.svg)
+![UML component diagram of Nexus: the browser SPA uses the Express server's REST API, loads service icons from jsDelivr and model thumbnails from the model sites' image hosts, and links to Thingport for imports; each server component depends on the upstream systems it calls, the models component on the 3D-model sites and Thingport](docs/architecture.drawio.svg)
 
 The browser polls the Nexus server, and the server calls each upstream system. The SVG embeds its draw.io source, so you can open `docs/architecture.drawio.svg` in [draw.io](https://www.drawio.com) to edit it.
 
 Design decisions:
 
-- **Server-side proxying.** The browser talks to one origin. The server logs in to each upstream service and reshapes its response to the fields the UI needs, which also keeps the client code free of each service's API quirks.
+- **Server-side proxying.** Every API call the browser makes goes to one origin, the Nexus server (it loads only fonts, icons and thumbnails from elsewhere). The server logs in to each upstream service and reshapes its response to the fields the UI needs, which also keeps the client code free of each service's API quirks.
 - **Shared upstream sessions and short caches.** Pi-hole and qBittorrent each get one shared login. Pi-hole and media stats are cached for 5 seconds, so several open dashboards make one set of upstream requests. After a failed qBittorrent login, Nexus waits 60 seconds before it tries again, because repeated failures make qBittorrent ban the client's IP.
 - **Inline SVG icons.** The interface's own icons are SVG paths in `Icon.svelte`, so the UI needs no icon CDN. Service icons still come from jsDelivr because you choose them in `config.json`.
 - **No build step for the server.** Node runs the server's TypeScript directly with its built-in type stripping (Node 22.18 or newer). Vite only builds the client to `dist/`.
