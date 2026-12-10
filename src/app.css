@@ -21,6 +21,7 @@
   --border: oklch(1 0 0 / 10%);
   --card-border: oklch(1 0 0 / 7%);
   --input: oklch(1 0 0 / 15%);
+  --field-edge: oklch(1 0 0 / 35%); /* 3:1 against the canvas and the card */
   --ring: oklch(0.811 0.101 var(--accent-hue));
   --bg-surface: var(--card);
   --radius: 1.15rem;
@@ -84,7 +85,16 @@ body {
 
 /* Touch screens: 44px minimum targets (HIG Accessibility) */
 @media (pointer: coarse) {
-  button, .nav-item, [role="option"], .sort-btn { min-height: 44px; }
+  /* !important: components set their own min-height, which outranks this rule */
+  button, .nav-item, [role="option"], .sort-btn, .btn, .field { min-height: 44px !important; }
+}
+
+/* Forced colors drop fills and shadows, which carry these states otherwise */
+@media (forced-colors: active) {
+  [aria-pressed="true"]:not(:focus-visible), [aria-current="page"]:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+  /* A .meter's children are its fills; !important beats their colored variants */
+  .meter { border: 1px solid CanvasText; }
+  .meter > * { forced-color-adjust: none; background: CanvasText !important; }
 }
 
 /* ── Scrollbar (Arcane style) ───────────────────────────────────── */
@@ -144,14 +154,17 @@ body {
   pointer-events: none; display: flex; color: var(--muted-foreground);
 }
 
-.search-input {
-  width: 100%; min-height: 2.25rem; padding: 0 10px 0 32px; font: inherit; font-size: var(--text-sm);
-  color: var(--foreground);
-  background: color-mix(in oklch, var(--input) 80%, transparent); border: none;
+/* Text fields and selects: raised fill, 3:1 edge, ring on keyboard focus */
+.field {
+  min-height: 2.25rem; font: inherit; font-size: var(--text-sm); color: var(--foreground);
+  background: color-mix(in oklch, var(--input) 80%, transparent); border: 1px solid var(--field-edge);
   border-radius: var(--radius); outline: none; transition: box-shadow 150ms ease;
 }
-.search-input::placeholder { color: var(--muted-foreground); }
-.search-input:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
+.field::placeholder { color: var(--muted-foreground); }
+/* The transparent outline is what forced colors draws in place of the ring's shadow */
+.field:focus-visible { box-shadow: 0 0 0 2px var(--ring); outline: 2px solid transparent; }
+
+.search-input { width: 100%; padding: 0 10px 0 32px; }
 @media (max-width: 640px) { .search-wrap { max-width: none; } }
 
 .empty-state { text-align: center; padding: 3rem 1rem; color: var(--muted-foreground); }

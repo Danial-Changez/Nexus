@@ -135,7 +135,7 @@
                 </div>
               </div>
               <div class="item-progress-wrap">
-                <div class="item-progress-track">
+                <div class="item-progress-track meter">
                   <div class="item-progress-fill downloading" style="width:{(g.progress * 100).toFixed(1)}%"></div>
                 </div>
                 <span class="item-pct">{(g.progress * 100).toFixed(0)}%</span>
@@ -203,7 +203,7 @@
                 </div>
               </div>
               <div class="item-progress-wrap">
-                <div class="item-progress-track">
+                <div class="item-progress-track meter">
                   <div class="item-progress-fill {stateClass(t.state)}" style="width:{(t.progress * 100).toFixed(1)}%"></div>
                 </div>
                 <span class="item-pct">{(t.progress * 100).toFixed(0)}%</span>
@@ -272,7 +272,7 @@
                     </div>
                   </div>
                   <div class="item-progress-wrap">
-                    <div class="item-progress-track">
+                    <div class="item-progress-track meter">
                       <div class="item-progress-fill downloading" style="width:{(item.progress * 100).toFixed(1)}%"></div>
                     </div>
                     <span class="item-pct">{(item.progress * 100).toFixed(0)}%</span>

@@ -77,7 +77,7 @@
     <span class="search-icon"><Icon name="magnifier" size="14px" /></span>
     <input
       type="search"
-      class="search-input"
+      class="search-input field"
       name="container-search"
       placeholder="Search by name, image or host…"
       aria-label="Search containers"

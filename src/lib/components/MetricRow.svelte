@@ -23,7 +23,7 @@
   <div class="metric-detail">{detail}</div>
   <!-- Bullet graph: bands mark the warn/crit thresholds; the bar only takes color past them -->
   <div
-    class="bullet"
+    class="bullet meter"
     style="--warn-at:{WARN_AT}%;--crit-at:{CRIT_AT}%"
     role="meter"
     aria-label="{label} usage"

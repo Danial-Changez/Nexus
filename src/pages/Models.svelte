@@ -195,7 +195,7 @@
     <span class="search-icon"><Icon name="magnifier" size="14px" /></span>
     <input
       type="search"
-      class="search-input"
+      class="search-input field"
       name="model-search"
       placeholder="Search models, then press Enter…"
       aria-label="Search models"
@@ -206,7 +206,7 @@
   </div>
   <label class="select-wrap">
     <span class="visually-hidden">Category</span>
-    <select class="select" bind:value={cat}>
+    <select class="select field" bind:value={cat}>
       <option value="">All categories</option>
       {#each catalog.categories as c (c.key)}<option value={c.key}>{c.label}</option>{/each}
     </select>
@@ -214,7 +214,7 @@
   </label>
   <label class="select-wrap">
     <span class="visually-hidden">Sort</span>
-    <select class="select" bind:value={sort}>
+    <select class="select field" bind:value={sort}>
       {#each catalog.sorts as s (s.key)}<option value={s.key}>{s.label}</option>{/each}
     </select>
     {@render chevron()}
@@ -283,18 +283,9 @@
 
   /* Arcane's select trigger: px-3, a gap-2 and a muted 16px chevron, not the browser's arrow on the edge */
   .select-wrap { position: relative; display: inline-flex; }
-  .select {
-    appearance: none; min-height: 2.25rem; width: 100%; padding: 0 2.25rem 0 0.75rem;
-    font: inherit; font-size: var(--text-sm); color: var(--foreground);
-    background: color-mix(in oklch, var(--input) 80%, transparent); border-radius: var(--radius);
-    /* A transparent border, not none: forced-colors mode draws it, so the box stays visible */
-    border: 1px solid transparent; outline: none;
-    cursor: pointer; transition: background-color 150ms ease;
-  }
+  .select { appearance: none; width: 100%; padding: 0 2.25rem 0 0.75rem; cursor: pointer; }
   .select:hover { background: color-mix(in oklch, var(--input) 90%, transparent); }
   .select option { background: var(--card); color: var(--foreground); }
-  /* The ring for normal mode; the transparent outline is what forced-colors mode shows instead */
-  .select:focus-visible { box-shadow: 0 0 0 2px var(--ring); outline: 2px solid transparent; outline-offset: 2px; }
   .chevron { position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--muted-foreground); }
 
   .toggles { display: flex; flex-wrap: wrap; gap: 0.4rem; }

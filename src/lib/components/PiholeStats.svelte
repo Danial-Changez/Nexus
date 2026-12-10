@@ -96,7 +96,7 @@
         <span class="bar-label">Block rate</span>
         <span class="bar-value blocked">{blockedPercent.toFixed(1)}%</span>
       </div>
-      <div class="bar-track">
+      <div class="bar-track meter">
         <div class="bar-fill blocked" style="width:{Math.min(blockedPercent, 100)}%"></div>
       </div>
     </div>
@@ -106,7 +106,7 @@
         <span class="bar-label">Active clients</span>
         <span class="bar-value clients">{uniqueClients}/{clientsEverSeen}</span>
       </div>
-      <div class="bar-track">
+      <div class="bar-track meter">
         <div class="bar-fill clients" style="width:{clientsEverSeen ? Math.min((uniqueClients / clientsEverSeen) * 100, 100) : 0}%"></div>
       </div>
     </div>

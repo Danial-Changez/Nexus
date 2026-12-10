@@ -143,7 +143,7 @@
             {/if}
             <div class="dl-pulse"></div>
             {#if dl.total_bytes}
-              <div class="dl-progress-track">
+              <div class="dl-progress-track meter">
                 <div class="dl-progress-bar" style="width: {pct}%"></div>
               </div>
             {/if}

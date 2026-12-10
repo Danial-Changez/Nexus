@@ -157,7 +157,7 @@
     <h2>Enter your Nexus API token</h2>
     <p>Power actions need the <code>NEXUS_API_TOKEN</code> set on the server. It's saved in this browser after the first use.</p>
     <label for="nexus-token">API token</label>
-    <input id="nexus-token" name="nexus-token" type="password" bind:value={tokenInput} autocomplete="current-password" spellcheck="false" required />
+    <input id="nexus-token" class="field" name="nexus-token" type="password" bind:value={tokenInput} autocomplete="current-password" spellcheck="false" required />
     <div class="dialog-actions">
       <button type="button" class="wol-btn" onclick={() => closeToken(null)}>Cancel</button>
       <button type="submit" class="wol-btn primary">Save and continue</button>
@@ -295,18 +295,7 @@
   .token-dialog code { font-family: var(--font-mono); font-size: var(--text-xs); }
   .token-dialog label { font-size: var(--text-xs); color: var(--muted-foreground); margin-top: 0.25rem; }
 
-  .token-dialog input {
-    min-height: 2.25rem;
-    padding: 0 0.75rem;
-    font: inherit;
-    font-size: var(--text-sm);
-    color: var(--foreground);
-    background: color-mix(in oklch, var(--input) 80%, transparent);
-    border: none;
-    border-radius: var(--radius);
-  }
-
-  .token-dialog input:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }
+  .token-dialog input { padding: 0 0.75rem; }
   .dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }
 
   @media (max-width: 480px) {

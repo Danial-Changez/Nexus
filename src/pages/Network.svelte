@@ -426,6 +426,7 @@
     width: 8px;
     height: 3px;
     border-radius: 2px;
+    forced-color-adjust: none; /* keeps the key matching the canvas lines */
   }
 
   .legend-dot.rx { background: var(--series-1); }
