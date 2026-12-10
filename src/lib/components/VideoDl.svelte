@@ -130,9 +130,9 @@
                   <span class="item-detail">{fmt(dl.bytes_downloaded)}</span>
                 {/if}
                 {#if stage === 'verifying'}
-                  <span class="item-detail dl">Verifying\u2026</span>
+                  <span class="item-detail dl">Verifying…</span>
                 {:else if stage === 'moving'}
-                  <span class="item-detail dl">Moving\u2026</span>
+                  <span class="item-detail dl">Moving…</span>
                 {:else if dl.speed_bps}
                   <span class="item-detail dl">{fmtRate(dl.speed_bps)}</span>
                 {/if}

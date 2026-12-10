@@ -249,7 +249,7 @@
               <span class="arr-stat-label">Downloading</span>
             </div>
             <div class="arr-stat">
-              <span class="arr-stat-value warning">{d.warning}</span>
+              <span class="arr-stat-value" class:warning={d.warning > 0}>{d.warning}</span>
               <span class="arr-stat-label">Warnings</span>
             </div>
             <div class="arr-stat">
@@ -314,7 +314,7 @@
           <span class="prowlarr-label">Grabs</span>
         </div>
         <div class="prowlarr-stat">
-          <span class="prowlarr-value warning">{stats.prowlarr.fails}</span>
+          <span class="prowlarr-value" class:warning={stats.prowlarr.fails > 0}>{stats.prowlarr.fails}</span>
           <span class="prowlarr-label">Failures</span>
         </div>
       </div>
@@ -387,7 +387,7 @@
   .transfer-value.ul { color: var(--series-2); }
   .transfer-counts { margin-left: auto; display: flex; gap: 0.35rem; }
   .count-pill { font-size: var(--text-xs); font-family: var(--font-mono); font-variant-numeric: tabular-nums; padding: 1px 7px; border-radius: 9999px; border: 1px solid var(--border); color: var(--muted-foreground); }
-  .count-pill small { font-size: var(--text-xs); opacity: 0.7; }
+  .count-pill small { font-size: var(--text-xs); }
 
   /* Item list */
   .item-list { display: flex; flex-direction: column; gap: 0.5rem; border-top: 1px solid var(--border); padding-top: 0.75rem; }
