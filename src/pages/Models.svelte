@@ -263,9 +263,9 @@
           <span class="stats">{[`${count.format(m.likes)} likes`, m.downloads === null ? '' : `${count.format(m.downloads)} downloads`, date(m.date)].filter(Boolean).join(' · ')}</span>
           <div class="actions">
             {#if importBase}
-              <a class="btn primary" href={importBase + encodeURIComponent(m.url)} target="_blank" rel="noopener">Import</a>
+              <a class="btn primary" href={importBase + encodeURIComponent(m.url)} target="_blank" rel="noopener" aria-label="Import {m.title}">Import</a>
             {/if}
-            <a class="btn" href={m.url} target="_blank" rel="noopener noreferrer">Open</a>
+            <a class="btn" href={m.url} target="_blank" rel="noopener noreferrer" aria-label="Open {m.title}">Open</a>
           </div>
         </div>
       </article>
