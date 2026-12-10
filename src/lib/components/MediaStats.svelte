@@ -86,7 +86,7 @@
 </script>
 
 <div class="media-section">
-  <Freshness {updatedAt} {failing} interval={POLL_MS} />
+  <Freshness name="Media" {updatedAt} {failing} interval={POLL_MS} />
 
   <!-- NZBGet -->
   <div class="media-panel card">

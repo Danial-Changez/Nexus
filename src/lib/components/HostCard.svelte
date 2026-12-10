@@ -53,17 +53,23 @@
       <h2 class="card-title">{host.name}</h2>
       <div class="card-subtitle">{uptime ? `Up ${uptime}` : ok ? 'Uptime unknown' : ''}</div>
     </div>
-    <div class="card-status" aria-live="polite">
+    <div class="card-status">
+      <span aria-live="polite">
+        <span class="visually-hidden">{host.name}:</span>
+        {#if status === 'online'}
+          <span class="card-badge online">Online</span>
+        {:else if status === 'stale'}
+          <span class="card-badge offline">Not responding</span>
+        {:else if status === 'offline'}
+          <span class="card-badge offline">Unreachable</span>
+        {:else}
+          <span class="card-badge loading">Connecting…</span>
+        {/if}
+      </span>
       {#if status === 'online'}
-        <span class="card-badge online">Online</span>
         <span class="age">{fmtAgo(data!.updatedAt!, clock.now)}</span>
       {:else if status === 'stale'}
-        <span class="card-badge offline">Not responding</span>
         <span class="age warn">Last seen {fmtAgo(data!.updatedAt!, clock.now)}</span>
-      {:else if status === 'offline'}
-        <span class="card-badge offline">Unreachable</span>
-      {:else}
-        <span class="card-badge loading">Connecting…</span>
       {/if}
     </div>
   </div>

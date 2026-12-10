@@ -47,14 +47,15 @@
   })
 </script>
 
-<div class="statusline" class:bad={problems > 0} aria-live="polite">
+<div class="statusline" class:bad={problems > 0}>
   {#if problems}
     <svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="var(--crit)" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 21 19.5H3z"/><path d="M12 10v4M12 17h.01"/></svg>
   {:else}
     <svg class="glyph" class:loading-pulse={checking} viewBox="0 0 24 24" fill="none" stroke={checking ? 'var(--idle)' : 'var(--ok)'} stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/>{#if !checking}<path d="m8 12.5 2.6 2.5L16 9.5"/>{/if}</svg>
   {/if}
   <div class="text">
-    <div class="headline">{headline}</div>
+    <!-- Only the headline is live: the detail and the age change every tick -->
+    <div class="headline" aria-live="polite">{headline}</div>
     {#if detail}<div class="detail">{detail}</div>{/if}
   </div>
   {#if lastCheck}

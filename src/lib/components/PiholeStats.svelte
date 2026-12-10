@@ -55,7 +55,7 @@
       {:else}
         <span class="pihole-badge loading">Loading…</span>
       {/if}
-      <Freshness {updatedAt} failing={!!error} interval={POLL_MS} />
+      <Freshness name="Pi-hole" {updatedAt} failing={!!error} interval={POLL_MS} />
     </span>
   </div>
 
