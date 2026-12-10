@@ -13,7 +13,6 @@
   import { hostIcon, isVirtualInterface } from '../lib/utils/hosts.js'
   import * as glances from '../lib/glances.js'
 
-
   interface Props {
     hosts?: Host[]
   }
@@ -179,7 +178,7 @@
       <span class="host-label-icon"><Icon name={hostIcon(host.key)} size="16px" /></span>
       {host.name}
       {#if interfaces.length > 0}
-        <span class="host-iface-count">{interfaces.length} interfaces</span>
+        <span class="host-iface-count">{interfaces.length} {interfaces.length === 1 ? 'interface' : 'interfaces'}</span>
       {/if}
     </div>
 
@@ -189,7 +188,7 @@
       {#each interfaces as iface (iface.name)}
         {@const hist = historySnapshot?.get(host.key)?.get(iface.name)}
         {@const isPhysical = !isVirtualInterface(iface.name)}
-        <div class="iface-card card" class:secondary={!isPhysical}>
+        <div class="iface-card card">
           <div class="iface-header">
             <span class="iface-icon" class:physical={isPhysical}><Icon name="global" size="18px" /></span>
             <span class="iface-name">{iface.name}</span>
@@ -234,7 +233,7 @@
                 series={[{ points: hist.tx, color: 'series2' }, { points: hist.rx, color: 'series1' }]}
                 label="{host.name} {iface.name} traffic. Peak download {fmtRate(Math.max(0, ...hist.rx))}, peak upload {fmtRate(Math.max(0, ...hist.tx))}"
                 timestamps={hist.ts}
-                fmtAxis={fmt}
+                fmtAxis={fmtRate}
                 height="250px"
                 rows={i => [
                   { dot: 'series1', label: 'Download', value: fmtRate(hist.rx[i] ?? 0) },
@@ -298,7 +297,6 @@
     font-weight: 400;
     text-transform: none;
     letter-spacing: normal;
-    opacity: 0.6;
   }
 
   .iface-card {
@@ -306,9 +304,6 @@
     border: 1px solid var(--border);
     margin-bottom: 0.75rem;
   }
-
-  .iface-card.secondary { opacity: 0.65; }
-  .iface-card.secondary:hover { opacity: 0.85; }
 
   .iface-header {
     display: flex;
@@ -386,7 +381,6 @@
     font-size: var(--text-xs);
     font-family: var(--font-mono);
     color: var(--muted-foreground);
-    opacity: 0.7;
   }
 
   .iface-chart {

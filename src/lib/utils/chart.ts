@@ -114,13 +114,13 @@ export function drawSeries(ctx: CanvasRenderingContext2D, points: number[], pad:
   ctx.stroke()
 }
 
-/** Round a max value up to a nice axis ceiling. */
+/** Round a byte max up to a ceiling in its 1024 unit whose four grid steps are round: 8 KB, 200 KB, 4 MB. */
 export function niceMax(values: number[], fallback = 1): number {
-  const filtered = values.filter(v => v != null && v >= 0)
-  let max = Math.max(...filtered, fallback)
-  const mag = Math.pow(10, Math.floor(Math.log10(max)))
-  max = Math.ceil(max / mag) * mag
-  return max || fallback
+  const max = Math.max(...values.filter(v => v != null && v >= 0), fallback)
+  let unit = 1024 ** Math.floor(Math.log(max) / Math.log(1024))
+  if (max / unit >= 1000) unit *= 1024 // 1010 KB reads as 1 MB, not 2000 KB
+  const mag = 10 ** Math.floor(Math.log10(max / unit))
+  return [1, 2, 4, 6, 8, 10].find(s => s * mag * unit >= max)! * mag * unit
 }
 
 /** Snap mouse X to nearest data index. Returns { idx, snapX } or null. */
