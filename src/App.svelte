@@ -94,7 +94,8 @@
       }
 
       return {
-        cpu, mem, fs: fs[0], net, uptime,
+        // The filesystem holding the most data: a containerized Glances lists its own small mounts first
+        cpu, mem, fs: fs.toSorted((a, b) => b.used - a.used)[0], net, uptime,
         cpuHistory: { user: history?.series.user ?? [], system: history?.series.system ?? [] },
         cpuTimestamps: history?.ts ?? [],
         updatedAt: Date.now(),

@@ -367,6 +367,13 @@ Glances lists containers only when it can reach the Docker socket. If Glances ru
 </details>
 
 <details>
+<summary><strong>A host's Disk shows the wrong filesystem</strong></summary>
+
+Disk shows the filesystem holding the most data. A Glances container sees only its own mounts, so on a NAS it reports its app dataset at 0%. Mount the main dataset into the container read-only (for example `/mnt/pool/share:/host/mnt/share:ro`).
+
+</details>
+
+<details>
 <summary><strong>A service shows as down but opens in my browser</strong></summary>
 
 The check runs from the Nexus container, not from your browser. DNS, firewall rules and certificates apply from the container's point of view.
