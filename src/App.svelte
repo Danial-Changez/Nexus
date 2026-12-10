@@ -14,6 +14,7 @@
   import { PAGE_IDS } from './lib/pages.js'
   import { SVC_ICON, type Host, type HostData, type ServiceGroup, type ServiceHistory, type ServiceItem, type ServiceStatus, type WolConfig, type WolStatus } from './lib/types.js'
   import { isVirtualInterface } from './lib/utils/hosts.js'
+  import * as glances from './lib/glances.js'
 
   const NET_SAMPLES = 60
 
@@ -71,44 +72,31 @@
 
   async function fetchHost(host: Host): Promise<HostData> {
     try {
-      const g = `/api/glances/${host.key}`
-      // A 502 from the proxy still has a JSON body; treat it as a failure, not as zeros
-      const json = (r: Response) => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))
-      const [c, m, f, n, ch, up] = await Promise.all([
-        fetch(`${g}/api/4/cpu`).then(json),
-        fetch(`${g}/api/4/mem`).then(json),
-        fetch(`${g}/api/4/fs`).then(json),
-        fetch(`${g}/api/4/network`).then(json).catch(() => null),
-        fetch(`${g}/api/4/cpu/history`).then(json).catch(() => null),
-        fetch(`${g}/api/4/uptime`).then(json).catch(() => null),
+      const [cpu, mem, fs, ifaces, history, uptime] = await Promise.all([
+        glances.cpu(host.key),
+        glances.mem(host.key),
+        glances.fs(host.key),
+        glances.network(host.key).catch(() => null),
+        glances.cpuHistory(host.key).catch(() => null),
+        glances.uptime(host.key).catch(() => undefined),
       ])
 
       let net = null
-      if (Array.isArray(n) && n.length) {
+      if (ifaces?.length) {
         const iface = host.interface
-          ? (n.find((i: any) => i.interface_name === host.interface) ?? n[0])
-          : (n.filter((i: any) => !isVirtualInterface(i.interface_name))
-              .sort((a: any, b: any) => (b.bytes_all_rate_per_sec || 0) - (a.bytes_all_rate_per_sec || 0))[0]
-            ?? n[0])
-        net = {
-          rx: iface.bytes_recv_rate_per_sec || 0,
-          tx: iface.bytes_sent_rate_per_sec || 0,
-        }
+          ? (ifaces.find(i => i.name === host.interface) ?? ifaces[0])
+          : (ifaces.filter(i => !isVirtualInterface(i.name)).sort((a, b) => b.rx + b.tx - (a.rx + a.tx))[0] ?? ifaces[0])
+        net = { rx: iface.rx, tx: iface.tx }
       }
 
-      let cpuHistory = { user: [] as number[], system: [] as number[] }
-      let cpuTimestamps: string[] = []
-      if (ch) {
-        if (ch.user) {
-          cpuHistory.user = ch.user.map((p: [string, number]) => p[1])
-          cpuTimestamps = ch.user.map((p: [string, number]) => p[0])
-        }
-        if (ch.system) cpuHistory.system = ch.system.map((p: [string, number]) => p[1])
+      return {
+        cpu, mem, fs: fs[0], net, uptime,
+        cpuHistory: { user: history?.series.user ?? [], system: history?.series.system ?? [] },
+        cpuTimestamps: history?.ts ?? [],
+        updatedAt: Date.now(),
       }
-
-      return { cpu: c, mem: m, fs: Array.isArray(f) ? f[0] : f, net, cpuHistory, cpuTimestamps, uptime: up, updatedAt: Date.now() }
-    } catch {
-      return { error: true }
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : 'no response' }
     }
   }
 

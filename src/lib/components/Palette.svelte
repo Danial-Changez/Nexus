@@ -4,6 +4,7 @@
   import { power } from '../utils/power.svelte.js'
   import Icon from './Icon.svelte'
   import StatusIcon from './StatusIcon.svelte'
+  import * as glances from '../glances.js'
 
   interface Props {
     open: boolean
@@ -22,19 +23,9 @@
   let containers = $state<{ name: string; host: string; running: boolean }[]>([])
 
   async function loadContainers() {
-    const lists = await Promise.all(hosts.map(async h => {
-      try {
-        const res = await fetch(`/api/glances/${h.key}/api/4/containers`)
-        const data = res.ok ? await res.json() : []
-        return (Array.isArray(data) ? data : []).map((c: any) => ({
-          name: c.name || 'unknown',
-          host: h.name,
-          running: /^(running|healthy|up)/i.test(c.status || ''),
-        }))
-      } catch {
-        return []
-      }
-    }))
+    const lists = await Promise.all(hosts.map(h =>
+      glances.containers(h.key).then(cs => cs.map(c => ({ name: c.name, host: h.name, running: c.running })), () => [])
+    ))
     containers = lists.flat().sort((a, b) => a.name.localeCompare(b.name))
   }
 

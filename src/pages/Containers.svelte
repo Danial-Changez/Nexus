@@ -7,64 +7,25 @@
   import Icon from '../lib/components/Icon.svelte'
   import PageHeader from '../lib/components/PageHeader.svelte'
   import StatusIcon from '../lib/components/StatusIcon.svelte'
+  import * as glances from '../lib/glances.js'
 
   interface Props {
     hosts?: Host[]
   }
 
-  interface ContainerInfo {
-    name: string
-    image: string
-    status: string
-    cpu: number | null
-    mem: number | null
-    memLimit: number | null
-    host: string
-    hostKey: string
-    id: string
-  }
+  type ContainerInfo = glances.Container & { host: string; hostKey: string }
 
   let { hosts = [] }: Props = $props()
 
   let containers = $state<ContainerInfo[]>([])
   let loading = $state(true)
 
-  async function fetchContainersFromHost(host: Host): Promise<ContainerInfo[]> {
-    try {
-      const res = await fetch(`/api/glances/${host.key}/api/4/containers`)
-      if (!res.ok) return []
-      const data = await res.json()
-      const list: any[] = Array.isArray(data) ? data : []
-      return list.map(c => ({
-        name: c.name || 'unknown',
-        image: String([c.image ?? ''].flat()[0] ?? '').split(',')[0],  // Glances 4 sends ["repo:tag,repo@sha"]
-        status: c.status || '',
-        cpu: c.cpu_percent ?? c.cpu?.total ?? null,
-        mem: c.memory_usage ?? c.memory?.usage ?? null,
-        memLimit: c.memory_limit ?? c.memory?.limit ?? null,
-        host: host.name,
-        hostKey: host.key,
-        id: c.id || c.name,
-      }))
-    } catch {
-      return []
-    }
-  }
-
   async function fetchContainers() {
-    const allResults = await Promise.all(hosts.map(fetchContainersFromHost))
-    containers = allResults.flat().sort((a, b) => {
-      const aRunning = isRunning(a) ? 0 : 1
-      const bRunning = isRunning(b) ? 0 : 1
-      if (aRunning !== bRunning) return aRunning - bRunning
-      return a.name.localeCompare(b.name)
-    })
+    const allResults = await Promise.all(hosts.map((h: Host): Promise<ContainerInfo[]> =>
+      glances.containers(h.key).then(cs => cs.map(c => ({ ...c, host: h.name, hostKey: h.key })), () => [])
+    ))
+    containers = allResults.flat().sort((a, b) => +b.running - +a.running || a.name.localeCompare(b.name))
     loading = false
-  }
-
-  function isRunning(c: ContainerInfo) {
-    const s = (c.status || '').toLowerCase()
-    return s === 'running' || s === 'healthy' || s.startsWith('up')
   }
 
   // Hosts arrive with the config; start polling once they're known
@@ -101,7 +62,7 @@
     return list
   })
 
-  let runningCount = $derived(containers.filter(isRunning).length)
+  let runningCount = $derived(containers.filter(c => c.running).length)
 </script>
 
 <PageHeader title="Containers" subtitle="Docker containers reported by Glances on each host">
@@ -171,13 +132,12 @@
             <tr class="group-row">
               <th colspan="4" scope="rowgroup">
                 {host.name}
-                <span class="host-count">{rows.filter(isRunning).length} of {rows.length} running</span>
+                <span class="host-count">{rows.filter(c => c.running).length} of {rows.length} running</span>
               </th>
             </tr>
             {#each rows as c (c.id)}
-              {@const running = isRunning(c)}
-              <tr class:dimmed={!running}>
-                <td class="col-status"><StatusIcon status={running ? 'up' : 'idle'} /></td>
+              <tr class:dimmed={!c.running}>
+                <td class="col-status"><StatusIcon status={c.running ? 'up' : 'idle'} /></td>
                 <td class="col-name">
                   <span class="c-name">{c.name}</span>
                   <span class="c-image" translate="no">{c.image}</span>

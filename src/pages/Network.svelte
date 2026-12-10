@@ -11,6 +11,7 @@
   import PageHeader from '../lib/components/PageHeader.svelte'
   import Icon from '../lib/components/Icon.svelte'
   import { hostIcon, isVirtualInterface } from '../lib/utils/hosts.js'
+  import * as glances from '../lib/glances.js'
 
 
   interface Props {
@@ -20,7 +21,7 @@
   let { hosts = [] }: Props = $props()
 
   // Current interface data + history snapshots for charts
-  let networkData = $state(new Map())
+  let networkData = $state(new Map<string, glances.NetIface[]>())
   let historySnapshot = $state(new Map())
   let loading = $state(true)
 
@@ -60,17 +61,10 @@
     historySnapshot = snap
   }
 
-  async function fetchNetworkForHost(host: Host): Promise<[string, any[]] | null> {
+  async function fetchNetworkForHost(host: Host): Promise<[string, glances.NetIface[]] | null> {
     try {
-      const res = await fetch(`/api/glances/${host.key}/api/4/network`)
-      const data = await res.json()
-      if (!Array.isArray(data)) return null
-
-      const interfaces = data.filter((i: any) => {
-        if (/^(lo)$/.test(i.interface_name)) return false
-        if (host.interface) return i.interface_name === host.interface
-        return true
-      })
+      const interfaces = (await glances.network(host.key))
+        .filter(i => i.name !== 'lo' && (!host.interface || i.name === host.interface))
 
       // Append to history
       if (!_hist.has(host.key)) _hist.set(host.key, new Map())
@@ -78,11 +72,10 @@
       const now = new Date().toISOString()
 
       for (const iface of interfaces) {
-        const name = iface.interface_name
-        if (!hostH.has(name)) hostH.set(name, { rx: [], tx: [], ts: [] })
-        const h = hostH.get(name)
-        h.rx.push(iface.bytes_recv_rate_per_sec || 0)
-        h.tx.push(iface.bytes_sent_rate_per_sec || 0)
+        if (!hostH.has(iface.name)) hostH.set(iface.name, { rx: [], tx: [], ts: [] })
+        const h = hostH.get(iface.name)
+        h.rx.push(iface.rx)
+        h.tx.push(iface.tx)
         h.ts.push(now)
         if (h.rx.length > HISTORY_LENGTH) {
           h.rx = h.rx.slice(-HISTORY_LENGTH)
@@ -116,37 +109,17 @@
 
   async function fetchHistoryForHost(host: Host) {
     try {
-      const res = await fetch(`/api/glances/${host.key}/api/4/network/history`)
-      if (!res.ok) return
-      const data = await res.json()
-      if (typeof data !== 'object' || data === null) return
-
+      const { ts, series } = await glances.networkHistory(host.key)
       if (!_hist.has(host.key)) _hist.set(host.key, new Map())
       const hostH = _hist.get(host.key)
-
-      // Glances v4 returns flat keys: "eth0_bytes_recv_rate_per_sec", etc.
-      const ifaceKeys = new Map()
-      for (const key of Object.keys(data)) {
-        const rxMatch = key.match(/^(.+)_bytes_recv_rate_per_sec$/)
-        if (rxMatch) ifaceKeys.set(rxMatch[1], true)
+      for (const [name, rx] of Object.entries(series.bytes_recv ?? {})) {
+        if (name === 'lo' || (host.interface && name !== host.interface)) continue
+        hostH.set(name, {
+          rx: cleanRates(rx.slice(-HISTORY_LENGTH)),
+          tx: cleanRates((series.bytes_sent?.[name] ?? []).slice(-HISTORY_LENGTH)),
+          ts: ts.slice(-HISTORY_LENGTH),
+        })
       }
-
-      for (const [ifaceName] of ifaceKeys) {
-        if (ifaceName === 'lo') continue
-        if (host.interface && ifaceName !== host.interface) continue
-        const rxKey = `${ifaceName}_bytes_recv_rate_per_sec`
-        const txKey = `${ifaceName}_bytes_sent_rate_per_sec`
-        const rxArr = (data[rxKey] || []) as any[]
-        const txArr = (data[txKey] || []) as any[]
-        if (rxArr.length > 0 && Array.isArray(rxArr[0])) {
-          hostH.set(ifaceName, {
-            rx: cleanRates(rxArr.slice(-HISTORY_LENGTH).map((p: [unknown, number]) => p[1])),
-            tx: cleanRates(txArr.slice(-HISTORY_LENGTH).map((p: [unknown, number]) => p[1])),
-            ts: rxArr.slice(-HISTORY_LENGTH).map((p: [string, unknown]) => p[0]),
-          })
-        }
-      }
-
     } catch {
       // Endpoint may not exist
     }
@@ -171,7 +144,7 @@
     [...networkData.entries()]
       .filter(([key]) => key !== 'docker')
       .flatMap(([, ifaces]) => ifaces)
-      .reduce((t, i) => ({ rx: t.rx + (i.bytes_recv_rate_per_sec || 0), tx: t.tx + (i.bytes_sent_rate_per_sec || 0) }), { rx: 0, tx: 0 })
+      .reduce((t, i) => ({ rx: t.rx + i.rx, tx: t.tx + i.tx }), { rx: 0, tx: 0 })
   )
 </script>
 
@@ -213,16 +186,16 @@
     {#if interfaces.length === 0}
       <div class="empty-hint" class:loading-pulse={loading}>{loading ? 'Loading…' : `Glances on ${host.name} isn't responding.`}</div>
     {:else}
-      {#each interfaces as iface (iface.interface_name)}
-        {@const hist = historySnapshot?.get(host.key)?.get(iface.interface_name)}
-        {@const isPhysical = !isVirtualInterface(iface.interface_name)}
+      {#each interfaces as iface (iface.name)}
+        {@const hist = historySnapshot?.get(host.key)?.get(iface.name)}
+        {@const isPhysical = !isVirtualInterface(iface.name)}
         <div class="iface-card card" class:secondary={!isPhysical}>
           <div class="iface-header">
             <span class="iface-icon" class:physical={isPhysical}><Icon name="global" size="18px" /></span>
-            <span class="iface-name">{iface.interface_name}</span>
-            {#if iface.is_up !== undefined}
-              <span class="iface-badge" class:up={iface.is_up} class:down={!iface.is_up}>
-                {iface.is_up ? 'Up' : 'Down'}
+            <span class="iface-name">{iface.name}</span>
+            {#if iface.up !== undefined}
+              <span class="iface-badge" class:up={iface.up} class:down={!iface.up}>
+                {iface.up ? 'Up' : 'Down'}
               </span>
             {/if}
           </div>
@@ -233,21 +206,17 @@
               <span class="rate-icon rx"><Icon name="arrowDown" size="16px" /></span>
               <div class="rate-info">
                 <span class="rate-label">Download</span>
-                <span class="rate-value">{fmtRate(iface.bytes_recv_rate_per_sec)}</span>
+                <span class="rate-value">{fmtRate(iface.rx)}</span>
               </div>
-              {#if iface.bytes_recv != null}
-                <span class="rate-total">{fmt(iface.bytes_recv)} total</span>
-              {/if}
+              <span class="rate-total">{fmt(iface.rxTotal)} total</span>
             </div>
             <div class="rate-box tx">
               <span class="rate-icon tx"><Icon name="arrowUp" size="16px" /></span>
               <div class="rate-info">
                 <span class="rate-label">Upload</span>
-                <span class="rate-value">{fmtRate(iface.bytes_sent_rate_per_sec)}</span>
+                <span class="rate-value">{fmtRate(iface.tx)}</span>
               </div>
-              {#if iface.bytes_sent != null}
-                <span class="rate-total">{fmt(iface.bytes_sent)} total</span>
-              {/if}
+              <span class="rate-total">{fmt(iface.txTotal)} total</span>
             </div>
           </div>
 
@@ -263,7 +232,7 @@
               </div>
               <Sparkline
                 series={[{ points: hist.tx, color: 'series2' }, { points: hist.rx, color: 'series1' }]}
-                label="{host.name} {iface.interface_name} traffic. Peak download {fmtRate(Math.max(0, ...hist.rx))}, peak upload {fmtRate(Math.max(0, ...hist.tx))}"
+                label="{host.name} {iface.name} traffic. Peak download {fmtRate(Math.max(0, ...hist.rx))}, peak upload {fmtRate(Math.max(0, ...hist.tx))}"
                 timestamps={hist.ts}
                 fmtAxis={fmt}
                 height="250px"

@@ -71,7 +71,7 @@ The browser uses these endpoints:
 |---|---|---|
 | GET | `/api/config` | Hosts, services and the Wake-on-LAN label, without internal details |
 | GET | `/api/status` | The last 30 checks for each service URL, and when a current outage began |
-| GET | `/api/glances/<key>/api/4/<endpoint>` | Glances data for one host, for the allowed endpoints listed under [Security](#security) |
+| GET | `/api/glances/<key>/api/5/<endpoint>` | Glances data for one host, for the allowed endpoints listed under [Security](#security) |
 | GET | `/api/pihole/stats` | Pi-hole summary stats |
 | GET | `/api/media/stats` | Stats for each media service, or an `error` for each one that failed or is not configured |
 | GET | `/api/video-dl` | Video downloader status |
@@ -98,7 +98,7 @@ The `/api/wol/*` endpoints exist only when `config.json` has a valid `wol` block
 Check these before you run it yourself.
 
 - **No login.** See [Security](#security) for how to keep it private.
-- **Glances 4 only.** Nexus calls the Glances REST API v4 (`/api/4`). Glances 5 moves it to `/api/5`, which Nexus does not call.
+- **Glances 5 only.** Nexus calls the Glances REST API v5 (`/api/5`). Glances 4 serves only `/api/4`, so Nexus can't read a host that still runs it: its card says to update, and its containers and interfaces are missing.
 - **One Wake-on-LAN machine.** Shutdown only works on Windows with OpenSSH Server.
 - **Fixed integrations.** Adding a service means writing a server module and a Svelte component.
 - **Thingiverse only through Thingport.** Thingiverse's API sits behind a Cloudflare check that turns away Node's `fetch`, even with an app token, so Nexus can't search it. Thingport gets past it, so with `THINGPORT_TOKEN` set Thingiverse appears under More sites (trending only).
@@ -109,7 +109,7 @@ Check these before you run it yourself.
 ## Requirements
 
 - Docker with Compose v2, or Node.js 22.18 or newer to run without Docker.
-- [Glances](https://github.com/nicolargo/glances) 4 in web server mode (`glances -w`, port 61208 by default) on each host you want to see. Nexus must be able to reach it without a password. For the Containers page, Glances needs access to the Docker socket.
+- [Glances](https://github.com/nicolargo/glances) 5 in web server mode (`glances -w`, port 61208 by default) on each host you want to see. Nexus must be able to reach it without a password. For the Containers page, Glances needs access to the Docker socket.
 - Optional, each one on its own:
   - Pi-hole v6 (the v5 API is not supported)
   - qBittorrent 4 or 5
@@ -221,7 +221,7 @@ Each entry in `hosts`:
 |---|---|
 | `name` | Label. |
 | `key` | Short ID used in API paths. The keys `docker`, `proxmox` and `truenas` get their own icons; any other key gets a generic server icon. A host keyed `docker` is left out of the Network page's total, on the assumption that it is a VM whose traffic its hypervisor already counts. |
-| `url` | Glances base URL without `/api/4`, for example `http://192.168.1.10:61208`. Nexus does not follow redirects, so use the final URL. |
+| `url` | Glances base URL without `/api/5`, for example `http://192.168.1.10:61208`. Nexus does not follow redirects, so use the final URL. |
 | `interface` | Optional. Pins the network interface shown for this host. Without it, the Overview shows the busiest interface that is not loopback, a Docker bridge or a veth pair, and the Network page shows every interface except `lo`. |
 
 ### Environment variables
@@ -352,10 +352,10 @@ Set `LOG_LEVEL=debug` in `.env`, restart, and follow the log with `docker compos
 Nexus reaches Glances from inside its container. Test the same request from there:
 
 ```bash
-docker compose exec nexus wget -qO- http://192.168.1.10:61208/api/4/cpu
+docker compose exec nexus wget -qO- http://192.168.1.10:61208/api/5/cpu
 ```
 
-If that fails, check that Glances 4 is running in web server mode, is reachable from the Nexus host, and has no password. If the URL redirects (for example from `http` to `https`), put the final URL in `config.json`.
+If that fails, check that Glances 5 is running in web server mode, is reachable from the Nexus host, and has no password. If the URL redirects (for example from `http` to `https`), put the final URL in `config.json`.
 
 </details>
 
@@ -512,6 +512,7 @@ nexus/
 │   ├── app.css             # Design tokens (OKLCH) and global styles
 │   ├── lib/
 │   │   ├── components/     # Svelte 5 components
+│   │   ├── glances.ts      # Glances API v5 client: the only code that reads Glances fields
 │   │   ├── pages.ts        # Pages for the sidebar, search and number-key shortcuts
 │   │   ├── types.ts        # Shared types, service-icon CDN base
 │   │   └── utils/          # Formatting, polling, URL state, chart helpers

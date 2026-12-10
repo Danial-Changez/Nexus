@@ -14,7 +14,7 @@ let hostMap = new Map<string, string>()
 
 // Only the read-only endpoints the UI uses. Anything else (processlist,
 // config, ../ paths) is refused so the proxy can't read beyond them.
-const ALLOWED_PATH = /^api\/4\/(cpu|mem|fs|network|uptime|containers)(\/history)?$/
+const ALLOWED_PATH = /^api\/5\/(cpu|mem|fs|network|uptime|containers)(\/history)?$/
 
 export function initGlancesProxy(hosts: HostEntry[]): void {
   hostMap = new Map(hosts.map(h => [h.key, h.url]))

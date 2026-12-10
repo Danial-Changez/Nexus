@@ -15,14 +15,14 @@ export interface NetData {
 }
 
 export interface HostData {
-  error?: boolean
+  error?: string          // why the latest fetch failed, e.g. "HTTP 404"
   cpu?: { total: number; cpucore?: number }
   mem?: { percent: number; used: number; total: number }
   fs?: { percent: number; used: number; size: number }
   net?: NetData | null
   cpuHistory?: { user: number[]; system: number[] }
   cpuTimestamps?: string[]
-  uptime?: string
+  uptime?: number         // seconds
   netHistory?: number[]   // rx+tx samples from the 10s poll, for the Overview sparkline
   updatedAt?: number      // last successful fetch
   stale?: boolean         // latest fetch failed; values are from updatedAt

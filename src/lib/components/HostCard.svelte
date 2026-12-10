@@ -36,22 +36,12 @@
     return `Peak ${Math.round(total[peak])}%${when}, average ${Math.round(avgCpu ?? 0)}%`
   })
 
-  function fmtUptime(raw: unknown): string | null {
-    if (!raw) return null
-    const str = typeof raw === 'string' ? raw : String(raw)
-    const dayMatch = str.match(/(\d+)\s*days?,?\s*(\d+):(\d+)/)
-    if (dayMatch) {
-      const d = +dayMatch[1], h = +dayMatch[2]
-      return h > 0 ? `${d}d ${h}h` : `${d}d`
-    }
-    const timeMatch = str.match(/(\d+):(\d+):(\d+)/)
-    if (timeMatch) {
-      const h = +timeMatch[1], m = +timeMatch[2]
-      return h > 0 ? `${h}h ${m}m` : `${m}m`
-    }
-    return str
+  function fmtUptime(secs: number): string {
+    const d = Math.floor(secs / 86400), h = Math.floor(secs % 86400 / 3600), m = Math.floor(secs % 3600 / 60)
+    if (d) return h ? `${d}d ${h}h` : `${d}d`
+    return h ? `${h}h ${m}m` : `${m}m`
   }
-  let uptime = $derived(ok ? fmtUptime(data?.uptime) : null)
+  let uptime = $derived(ok && data?.uptime != null ? fmtUptime(data.uptime) : null)
 </script>
 
 <div class="host-card card" class:stale={status === 'stale'}>
@@ -148,7 +138,11 @@
       <NetworkStats net={data!.net} />
     {/if}
   {:else if data}
-    <p class="error-msg">Glances on {host.name} isn't responding. Check that the host is on and Glances is running.</p>
+    <p class="error-msg">
+      {data.error === 'HTTP 404'
+        ? `Glances on ${host.name} answered 404. Nexus needs Glances 5 with its cpu, mem and fs plugins on.`
+        : `Glances on ${host.name} isn't responding (${data.error}). Check that the host is on and Glances is running.`}
+    </p>
   {:else}
     <div class="loading-rows" aria-hidden="true">
       {#each [0, 1, 2] as i (i)}
