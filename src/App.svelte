@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
+  import { MediaQuery } from 'svelte/reactivity'
   import Sidebar from './lib/components/Sidebar.svelte'
   import Palette from './lib/components/Palette.svelte'
   import Overview from './pages/Overview.svelte'
@@ -19,7 +20,9 @@
   const NET_SAMPLES = 60
 
   let activePage = $state(PAGE_IDS.includes(hashPage()) ? hashPage() : 'overview')
-  let collapsed = $state(false)
+  // Below 768px the sidebar starts collapsed and opens over the content
+  const narrow = new MediaQuery('max-width: 768px')
+  let collapsed = $derived(narrow.current)
   let paletteOpen = $state(false)
 
   $effect(() => {
@@ -27,6 +30,7 @@
   })
 
   function showPage(page: string) {
+    if (narrow.current) collapsed = true
     if (page === activePage || !PAGE_IDS.includes(page)) return
     if (!document.startViewTransition) {
       activePage = page

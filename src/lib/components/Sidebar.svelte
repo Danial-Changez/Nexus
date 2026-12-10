@@ -16,6 +16,8 @@
   let timeStr = $derived(timeFmt.format(clock.now))
   let dateStr = $derived(dateFmt.format(clock.now))
 
+  const searchKey = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'
+
   // Phone tab bar: four tabs, the rest behind "More"
   const TAB_IDS = ['overview', 'metrics', 'services', 'network']
   const TABS = PAGES.filter(p => TAB_IDS.includes(p.id))
@@ -40,11 +42,11 @@
   </div>
 
   <nav class="sidebar-nav" aria-label="Pages">
-    <button class="nav-item search-item" onclick={onsearch} aria-label="Search" title={collapsed ? 'Search (⌘K)' : undefined}>
+    <button class="nav-item search-item" onclick={onsearch} aria-label="Search" title={collapsed ? `Search (${searchKey})` : undefined}>
       <span class="nav-icon"><Icon name="magnifier" size="18px" /></span>
       {#if !collapsed}
         <span class="nav-label">Search</span>
-        <kbd>⌘K</kbd>
+        <kbd>{searchKey}</kbd>
       {/if}
     </button>
     {#if !collapsed}<span class="nav-group">Dashboard</span>{/if}
@@ -217,7 +219,7 @@
     border: none;
     border-radius: var(--radius);
     background: none;
-    color: var(--foreground);
+    color: color-mix(in oklch, var(--foreground) 75%, transparent);
     cursor: pointer;
     font-size: 0.875rem;
     font-family: inherit;
@@ -260,7 +262,6 @@
   kbd {
     font: 500 var(--text-xs) var(--font-mono);
     color: var(--muted-foreground);
-    opacity: 0.6;
   }
 
   .sidebar-footer {
