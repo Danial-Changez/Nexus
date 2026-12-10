@@ -227,9 +227,9 @@
         aria-pressed={isOn(s.key)}
         title={s.hint}
         onclick={() => toggleSite(s.key)}
-      >{s.label}</button>
+      >{#if isOn(s.key)}<Icon name="check" size="14px" />{/if}{s.label}</button>
     {/each}
-    <button type="button" class="toggle" aria-pressed={free} onclick={() => free = !free}>Free only</button>
+    <button type="button" class="toggle" aria-pressed={free} onclick={() => free = !free}>{#if free}<Icon name="check" size="14px" />{/if}Free only</button>
   </div>
 </form>
 
@@ -290,7 +290,7 @@
 
   .toggles { display: flex; flex-wrap: wrap; gap: 0.4rem; }
   .toggle {
-    display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 0.85rem;
+    display: inline-flex; align-items: center; gap: 0.3rem; min-height: 2.25rem; padding: 0 0.85rem;
     font: inherit; font-size: var(--text-xs); font-weight: 500; color: var(--muted-foreground);
     background: transparent; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer;
     transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, transform 160ms ease-out;

@@ -39,10 +39,11 @@
     transition: color 150ms ease, background-color 150ms ease;
   }
 
-  .btn:hover { color: var(--primary-text); }
+  .btn:hover { color: var(--foreground); }
 
   .btn.active {
-    color: var(--primary-text);
-    background: color-mix(in oklch, var(--primary) 15%, transparent);
+    color: var(--foreground);
+    background: color-mix(in oklch, var(--muted) 85%, var(--foreground));
+    box-shadow: var(--button-shadow);
   }
 </style>

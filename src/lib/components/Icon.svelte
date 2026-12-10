@@ -45,6 +45,7 @@
 
     // ── Arrows / Indicators ──
     arrowUp: `<g stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path stroke-linecap="round" stroke-linejoin="round" d="m15 13.5l-3-3l-3 3"/></g>`,
+    check: `<path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m5 12.5l4.5 4.5L19 7.5"/>`,
     arrowDown: `<g stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path stroke-linecap="round" stroke-linejoin="round" d="m15 10.5l-3 3l-3-3"/></g>`,
 
     // ── Media / Data icons ──
