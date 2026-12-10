@@ -44,7 +44,7 @@
   let uptime = $derived(ok && data?.uptime != null ? fmtUptime(data.uptime) : null)
 </script>
 
-<div class="host-card card" class:stale={status === 'stale'}>
+<div class="host-card card">
   <div class="card-header">
     <div class="card-icon">
       <Icon name={hostIcon(host.key)} size="20px" />
@@ -163,8 +163,6 @@
   .host-card {
     padding: 1.25rem 1.5rem;
   }
-
-  .host-card.stale { opacity: 0.7; }
 
   .card-header {
     display: flex;

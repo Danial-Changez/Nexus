@@ -299,6 +299,6 @@
   .dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }
 
   @media (max-width: 480px) {
-    .wol-name { display: none; }
+    .wol-name { max-width: 7rem; overflow: hidden; text-overflow: ellipsis; }
   }
 </style>
