@@ -1,5 +1,5 @@
 /**
- * Server-side service checks. Runs every service's href on a timer and
+ * Server-side service checks. Checks every service (its check URL, else its href) on a timer and
  * keeps a short history, so status reflects real HTTP responses (a 502
  * is down) and is the same for every viewer.
  */
@@ -31,8 +31,8 @@ export async function check(href: string): Promise<Check> {
   }
 }
 
-async function runAll(hrefs: string[]): Promise<void> {
-  const results = await Promise.all(hrefs.map(async h => [h, await check(h)] as const))
+async function runAll(targets: [href: string, url: string][]): Promise<void> {
+  const results = await Promise.all(targets.map(async ([href, url]) => [href, await check(url)] as const))
   for (const [href, c] of results) record(href, c)
 }
 
@@ -48,11 +48,11 @@ export function record(href: string, c: Check): void {
   services.set(href, s)
 }
 
-export function initStatus(hrefs: string[]): void {
-  if (!hrefs.length) return
-  runAll(hrefs)
-  setInterval(() => runAll(hrefs), INTERVAL_MS).unref()
-  log.info(`Checking ${hrefs.length} services every ${INTERVAL_MS / 1000}s`)
+export function initStatus(targets: [href: string, url: string][]): void {
+  if (!targets.length) return
+  runAll(targets)
+  setInterval(() => runAll(targets), INTERVAL_MS).unref()
+  log.info(`Checking ${targets.length} services every ${INTERVAL_MS / 1000}s`)
 }
 
 export const statusMiddleware = jsonEndpoint('/api/status', async () => Object.fromEntries(services), log)

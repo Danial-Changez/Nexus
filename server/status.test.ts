@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { check, record, statusMiddleware, type ServiceHistory } from './status.ts'
+import { check, initStatus, record, statusMiddleware, type ServiceHistory } from './status.ts'
 
 test('a service is up unless it answers 5xx or does not answer at all', async () => {
   const server = createServer((req, res) => {
@@ -53,4 +53,21 @@ test('an outage longer than the history window keeps its real start time', async
 
   record(href, { up: true, latency: 5, at: 41 * 30_000 })
   assert.equal((await statusFor(href)).downSince, undefined, 'recovery clears it')
+})
+
+test('a service with a check URL is checked there but reported under its href', async () => {
+  const server = createServer((_req, res) => res.writeHead(200).end()).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const href = 'http://127.0.0.1:1/behind-sign-in'
+  try {
+    initStatus([[href, `http://127.0.0.1:${(server.address() as AddressInfo).port}/ping`]])
+    let status: ServiceHistory | undefined
+    for (let i = 0; i < 50 && !status; i++) {
+      await new Promise(resolve => setTimeout(resolve, 20))
+      status = await statusFor(href)
+    }
+    assert.equal(status?.history.at(-1)?.up, true, 'the dead href was not the URL checked')
+  } finally {
+    server.close()
+  }
 })

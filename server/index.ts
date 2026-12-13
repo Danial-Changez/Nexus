@@ -17,7 +17,7 @@ const PORT = Number(process.env.PORT) || 3000
 
 interface NexusConfig {
   hosts?: { key: string; name: string; url: string; interface?: string }[]
-  services?: { section: string; items: { name: string; icon: string; href: string; desc: string }[] }[]
+  services?: { section: string; items: { name: string; icon: string; href: string; desc: string; check?: string }[] }[]
   overview_services?: string[]
   wol?: WolConfig
 }
@@ -39,8 +39,12 @@ try {
 // Initialize Glances proxy with host URLs from config
 initGlancesProxy(config.hosts || [])
 const wolEnabled = initWol(config.wol)
-// A Set, so an href listed in two sections is checked once per run
-initStatus([...new Set((config.services || []).flatMap(g => g.items.map(i => i.href)))])
+// One check per href, so an href listed in two sections is checked once per run; an item with a check URL wins
+const statusTargets = new Map<string, string>()
+for (const i of (config.services || []).flatMap(g => g.items)) {
+  if (i.check || !statusTargets.has(i.href)) statusTargets.set(i.href, i.check ?? i.href)
+}
+initStatus([...statusTargets])
 
 const app = express()
 
