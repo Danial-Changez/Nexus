@@ -13,6 +13,7 @@ const log = logger('status')
 const INTERVAL_MS = 30_000
 const TIMEOUT_MS = 5_000
 const HISTORY = 30
+const HC_INTERVAL_MS = 5 * 60_000
 
 export interface Check { up: boolean; latency: number | null; at: number; code?: number }
 
@@ -22,6 +23,7 @@ type Target = [href: string, url: string, name: string]
 export interface ServiceHistory { history: Check[]; downSince?: number }
 
 const services = new Map<string, ServiceHistory>()
+let loopDoneAt = 0
 
 export async function check(href: string): Promise<Check> {
   const start = performance.now()
@@ -37,7 +39,7 @@ export async function check(href: string): Promise<Check> {
 
 const outcome = (c: Check) => c.code ? `HTTP ${c.code}` : 'no response'
 
-async function runAll(targets: Target[]): Promise<void> {
+export async function runAll(targets: Target[]): Promise<void> {
   const results = await Promise.all(targets.map(async ([href, url, name]) => [href, name, await check(url)] as const))
   for (const [href, name, c] of results) {
     const since = services.get(href)?.downSince ?? c.at
@@ -47,6 +49,15 @@ async function runAll(targets: Target[]): Promise<void> {
       : `${href} has been failing since ${fmtTime(since)}. Last check: ${outcome(c)} at ${fmtTime(c.at)}.`)
   }
   checkHeartbeats()
+  loopDoneAt = Date.now()
+}
+
+export async function pingHealthchecks(url: string, lastLoop = loopDoneAt, now = Date.now()): Promise<boolean> {
+  if (now - lastLoop > HC_INTERVAL_MS) return false
+  const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) })
+  await res.body?.cancel()
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return true
 }
 
 export function record(href: string, c: Check): void {
@@ -62,9 +73,19 @@ export function record(href: string, c: Check): void {
 }
 
 export function initStatus(targets: Target[]): void {
-  runAll(targets)
-  setInterval(() => runAll(targets), INTERVAL_MS).unref()
+  const loop = () => runAll(targets).catch((err: Error) => log.error(`Check loop failed: ${err.message}`))
+  loop()
+  setInterval(loop, INTERVAL_MS).unref()
   if (targets.length) log.info(`Checking ${targets.length} services every ${INTERVAL_MS / 1000}s`)
+  const hcUrl = process.env.HC_PING_URL
+  if (!hcUrl) return
+  if (!/^https?:\/\//.test(hcUrl)) return log.warn('Healthchecks.io ping is off: HC_PING_URL is not an http(s) URL')
+  setInterval(() => {
+    pingHealthchecks(hcUrl)
+      .then(sent => sent || log.warn('Skipped the Healthchecks.io ping: the check loop has not finished in 5 minutes'))
+      .catch((err: Error) => log.warn(`Healthchecks.io ping failed: ${err.message}`))
+  }, HC_INTERVAL_MS).unref()
+  log.info('Pinging Healthchecks.io every 5 minutes while the check loop runs')
 }
 
 export const statusMiddleware = jsonEndpoint('/api/status', async () => Object.fromEntries(services), log)
