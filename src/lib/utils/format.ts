@@ -33,6 +33,11 @@ export function fmtDuration(ms: number): string {
   return mins % 60 ? `${h}h ${mins % 60}m` : `${h}h`
 }
 
+export function fmtInterval(secs: number): string {
+  const h = Math.floor(secs / 3600), m = Math.floor(secs % 3600 / 60), s = Math.round(secs % 60)
+  return [h && `${h} h`, m && `${m} min`, s && `${s} s`].filter(Boolean).join(' ') || '0 s'
+}
+
 /** Turn an upstream error into something the reader can act on. */
 export function errorHint(service: string, msg = ''): string {
   if (/40[13]/.test(msg)) return `${service} rejected the credentials (${msg}). Check its API key in .env.`

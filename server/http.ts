@@ -4,6 +4,7 @@
  * multiple open dashboards don't multiply upstream load.
  */
 
+import { createHash, timingSafeEqual } from 'crypto'
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { Logger } from './log.ts'
 
@@ -41,20 +42,37 @@ export function cached<T>(fn: () => Promise<T>, ttlMs: number): () => Promise<T>
   }
 }
 
+export function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
+  res.statusCode = statusCode
+  res.setHeader('Content-Type', 'application/json')
+  res.end(JSON.stringify(data))
+}
+
+export function hasToken(req: IncomingMessage, res: ServerResponse, token: string | undefined, log: Logger,
+                         disabled: string): boolean {
+  if (!token) {
+    sendJson(res, 503, { error: disabled })
+    return false
+  }
+  const digest = (v: string) => createHash('sha256').update(v).digest()
+  const sent = req.headers['x-nexus-token']
+  if (typeof sent !== 'string' || !timingSafeEqual(digest(sent), digest(token))) {
+    log.warn(`Unauthorized ${req.url} attempt`)
+    sendJson(res, 401, { error: 'Invalid or missing API token' })
+    return false
+  }
+  return true
+}
+
 /** Connect-style middleware answering one GET url with fn()'s JSON, 502 on error. */
 export function jsonEndpoint(url: string, fn: () => Promise<unknown>, log: Logger) {
   return (req: IncomingMessage, res: ServerResponse, next: () => void): void => {
     if (req.url !== url) return next()
     fn()
-      .then(data => {
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify(data))
-      })
+      .then(data => sendJson(res, 200, data))
       .catch((err: Error) => {
         log.error(`${url} failed: ${err.message}`)
-        res.statusCode = 502
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify({ error: err.message }))
+        sendJson(res, 502, { error: err.message })
       })
   }
 }

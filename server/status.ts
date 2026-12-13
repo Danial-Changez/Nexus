@@ -5,6 +5,7 @@
  */
 
 import { fmtTime, observe } from './alerts.ts'
+import { checkHeartbeats } from './heartbeat.ts'
 import { jsonEndpoint } from './http.ts'
 import { logger } from './log.ts'
 
@@ -45,6 +46,7 @@ async function runAll(targets: Target[]): Promise<void> {
       ? `${href} answered again at ${fmtTime(c.at)} (${outcome(c)}, ${c.latency} ms). It failed from ${fmtTime(since)}.`
       : `${href} has been failing since ${fmtTime(since)}. Last check: ${outcome(c)} at ${fmtTime(c.at)}.`)
   }
+  checkHeartbeats()
 }
 
 export function record(href: string, c: Check): void {
@@ -60,10 +62,9 @@ export function record(href: string, c: Check): void {
 }
 
 export function initStatus(targets: Target[]): void {
-  if (!targets.length) return
   runAll(targets)
   setInterval(() => runAll(targets), INTERVAL_MS).unref()
-  log.info(`Checking ${targets.length} services every ${INTERVAL_MS / 1000}s`)
+  if (targets.length) log.info(`Checking ${targets.length} services every ${INTERVAL_MS / 1000}s`)
 }
 
 export const statusMiddleware = jsonEndpoint('/api/status', async () => Object.fromEntries(services), log)

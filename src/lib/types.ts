@@ -72,6 +72,15 @@ export interface ServiceHistory {
   downSince?: number
 }
 
+/** One entry of /api/heartbeats (see server/heartbeat.ts). */
+export interface Heartbeat {
+  job: string
+  name: string
+  interval: number        // seconds
+  lastBeat?: number
+  late: boolean
+}
+
 export interface ServiceStatus {
   status: 'up' | 'down' | 'checking'
   latency: number | null

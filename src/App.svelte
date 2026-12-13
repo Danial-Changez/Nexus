@@ -14,8 +14,8 @@
   import { hashPage } from './lib/utils/hash.js'
   import { PAGE_IDS } from './lib/pages.js'
   import {
-    SVC_ICON, type Host, type HostData, type HostHistory, type HostMetrics, type ServiceGroup, type ServiceHistory,
-    type ServiceItem, type ServiceStatus, type WolConfig, type WolStatus,
+    SVC_ICON, type Heartbeat, type Host, type HostData, type HostHistory, type HostMetrics, type ServiceGroup,
+    type ServiceHistory, type ServiceItem, type ServiceStatus, type WolConfig, type WolStatus,
   } from './lib/types.js'
   import { getJson } from './lib/api.js'
 
@@ -103,8 +103,9 @@
     hostHistory = new Map([...hostHistory, ...fresh])
   }
 
-  // ── Service Status (checked server-side, see server/status.ts) ──
+  // ── Service Status and heartbeats (checked server-side, see server/status.ts) ──
   let serviceStatus = $state<Map<string, ServiceStatus>>(new Map())
+  let heartbeats = $state<Heartbeat[]>([])
 
   function toStatus({ history, downSince }: ServiceHistory): ServiceStatus {
     const last = history.at(-1)
@@ -119,6 +120,7 @@
       const data: Record<string, ServiceHistory> = await res.json()
       serviceStatus = new Map(Object.entries(data).map(([href, h]) => [href, toStatus(h)]))
     } catch { /* keep last known; StatusLine shows its age */ }
+    heartbeats = await getJson<Heartbeat[]>('/api/heartbeats').catch(() => heartbeats)
   }
 
   // ── Upstream health (Pi-hole, media stack) for the Overview status sentence ──
@@ -202,13 +204,13 @@
   <main class="main-content" class:sidebar-collapsed={collapsed}>
     {#if activePage === 'overview'}
       <Overview
-        {hosts} {services} {overviewServiceNames} hostData={hostView} {serviceStatus} {upstreamProblems}
+        {hosts} {services} {overviewServiceNames} hostData={hostView} {serviceStatus} {heartbeats} {upstreamProblems}
         {wolConfig} {wolStatus}
       />
     {:else if activePage === 'metrics'}
       <Metrics {hosts} hostData={hostView} />
     {:else if activePage === 'services'}
-      <Services {services} {serviceStatus} />
+      <Services {services} {serviceStatus} {heartbeats} />
     {:else if activePage === 'containers'}
       <Containers {hosts} />
     {:else if activePage === 'network'}
