@@ -4,6 +4,7 @@
  * is down) and is the same for every viewer.
  */
 
+import { fmtTime, observe } from './alerts.ts'
 import { jsonEndpoint } from './http.ts'
 import { logger } from './log.ts'
 
@@ -13,6 +14,8 @@ const TIMEOUT_MS = 5_000
 const HISTORY = 30
 
 export interface Check { up: boolean; latency: number | null; at: number; code?: number }
+
+type Target = [href: string, url: string, name: string]
 
 /** Per href: the last HISTORY checks, and when the current outage began (it can be older than the window). */
 export interface ServiceHistory { history: Check[]; downSince?: number }
@@ -31,9 +34,17 @@ export async function check(href: string): Promise<Check> {
   }
 }
 
-async function runAll(targets: [href: string, url: string][]): Promise<void> {
-  const results = await Promise.all(targets.map(async ([href, url]) => [href, await check(url)] as const))
-  for (const [href, c] of results) record(href, c)
+const outcome = (c: Check) => c.code ? `HTTP ${c.code}` : 'no response'
+
+async function runAll(targets: Target[]): Promise<void> {
+  const results = await Promise.all(targets.map(async ([href, url, name]) => [href, name, await check(url)] as const))
+  for (const [href, name, c] of results) {
+    const since = services.get(href)?.downSince ?? c.at
+    record(href, c)
+    observe(href, name, c.up, c.up
+      ? `${href} answered again at ${fmtTime(c.at)} (${outcome(c)}, ${c.latency} ms). It failed from ${fmtTime(since)}.`
+      : `${href} has been failing since ${fmtTime(since)}. Last check: ${outcome(c)} at ${fmtTime(c.at)}.`)
+  }
 }
 
 export function record(href: string, c: Check): void {
@@ -48,7 +59,7 @@ export function record(href: string, c: Check): void {
   services.set(href, s)
 }
 
-export function initStatus(targets: [href: string, url: string][]): void {
+export function initStatus(targets: Target[]): void {
   if (!targets.length) return
   runAll(targets)
   setInterval(() => runAll(targets), INTERVAL_MS).unref()

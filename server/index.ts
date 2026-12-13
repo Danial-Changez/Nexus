@@ -39,11 +39,11 @@ try {
 initHosts(config.hosts || [])
 const wolEnabled = initWol(config.wol)
 // One check per href, so an href listed in two sections is checked once per run; an item with a check URL wins
-const statusTargets = new Map<string, string>()
+const statusTargets = new Map<string, [url: string, name: string]>()
 for (const i of (config.services || []).flatMap(g => g.items)) {
-  if (i.check || !statusTargets.has(i.href)) statusTargets.set(i.href, i.check ?? i.href)
+  if (i.check || !statusTargets.has(i.href)) statusTargets.set(i.href, [i.check ?? i.href, i.name])
 }
-initStatus([...statusTargets])
+initStatus([...statusTargets].map(([href, [url, name]]) => [href, url, name]))
 
 const app = express()
 

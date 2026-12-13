@@ -60,7 +60,7 @@ test('a service with a check URL is checked there but reported under its href', 
   await once(server, 'listening')
   const href = 'http://127.0.0.1:1/behind-sign-in'
   try {
-    initStatus([[href, `http://127.0.0.1:${(server.address() as AddressInfo).port}/ping`]])
+    initStatus([[href, `http://127.0.0.1:${(server.address() as AddressInfo).port}/ping`, 'Behind sign-in']])
     let status: ServiceHistory | undefined
     for (let i = 0; i < 50 && !status; i++) {
       await new Promise(resolve => setTimeout(resolve, 20))
