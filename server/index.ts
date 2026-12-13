@@ -5,7 +5,6 @@ import { fileURLToPath } from 'url'
 import { logger } from './log.ts'
 import { piholeMiddleware } from './pihole-proxy.ts'
 import { mediaMiddleware } from './media-proxy.ts'
-import { glancesMiddleware, initGlancesProxy } from './glances-proxy.ts'
 import { hostsMiddleware, initHosts, type HostConfig } from './hosts.ts'
 import { wolMiddleware, initWol, type WolConfig } from './wol.ts'
 import { videoDlMiddleware } from './video-dl-proxy.ts'
@@ -17,7 +16,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const PORT = Number(process.env.PORT) || 3000
 
 interface NexusConfig {
-  hosts?: (HostConfig & { url: string; interface?: string })[]
+  hosts?: HostConfig[]
   services?: { section: string; items: { name: string; icon: string; href: string; desc: string; check?: string }[] }[]
   overview_services?: string[]
   wol?: WolConfig
@@ -37,8 +36,6 @@ try {
   log.warn(`Could not load config from ${configPath}: ${message}`)
 }
 
-// Initialize Glances proxy with host URLs from config
-initGlancesProxy(config.hosts || [])
 initHosts(config.hosts || [])
 const wolEnabled = initWol(config.wol)
 // One check per href, so an href listed in two sections is checked once per run; an item with a check URL wins
@@ -51,10 +48,10 @@ initStatus([...statusTargets])
 const app = express()
 
 // Config endpoint — whitelist what the frontend needs; internal details
-// (glances URLs, MACs, ssh users, anything else in config.json) stay
+// (metric sources, MACs, ssh users, anything else in config.json) stay
 // server-side.
 const clientConfig = {
-  hosts: (config.hosts || []).map(h => ({ key: h.key, name: h.name, interface: h.interface })),
+  hosts: (config.hosts || []).map(h => ({ key: h.key, name: h.name })),
   services: (config.services || []).map(g => ({
     section: g.section,
     items: g.items.map(({ name, icon, href, desc }) => ({ name, icon, href, desc })),
@@ -68,7 +65,6 @@ app.get('/api/config', (_req, res) => {
 })
 
 // API middleware (before static files)
-app.use(glancesMiddleware)
 app.use(hostsMiddleware)
 app.use(piholeMiddleware)
 app.use(mediaMiddleware)
