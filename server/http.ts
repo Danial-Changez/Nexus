@@ -14,7 +14,10 @@ export async function fetchJson<T = any>(
   init: RequestInit = {},
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<T> {
-  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) }).catch((err: Error) => {
+    const cause = err.cause as { code?: string; message?: string } | undefined
+    throw cause ? new Error(`${err.message}: ${cause.code ?? cause.message}`) : err
+  })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.json() as Promise<T>
 }

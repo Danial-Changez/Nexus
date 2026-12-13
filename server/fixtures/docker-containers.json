@@ -1,0 +1,26 @@
+[
+  {
+    "Id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "Names": [
+      "/web"
+    ],
+    "Image": "example/web:latest",
+    "ImageID": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "Command": "docker-entrypoint.sh node server.js",
+    "Created": 1797000000,
+    "State": "running",
+    "Status": "Up 11 hours"
+  },
+  {
+    "Id": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+    "Names": [
+      "/worker"
+    ],
+    "Image": "example/worker:latest",
+    "ImageID": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+    "Command": "/entrypoint.sh",
+    "Created": 1797000000,
+    "State": "running",
+    "Status": "Up 11 hours (healthy)"
+  }
+]

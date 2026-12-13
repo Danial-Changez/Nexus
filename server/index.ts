@@ -6,6 +6,7 @@ import { logger } from './log.ts'
 import { piholeMiddleware } from './pihole-proxy.ts'
 import { mediaMiddleware } from './media-proxy.ts'
 import { glancesMiddleware, initGlancesProxy } from './glances-proxy.ts'
+import { hostsMiddleware, initHosts, type HostConfig } from './hosts.ts'
 import { wolMiddleware, initWol, type WolConfig } from './wol.ts'
 import { videoDlMiddleware } from './video-dl-proxy.ts'
 import { initStatus, statusMiddleware } from './status.ts'
@@ -16,7 +17,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const PORT = Number(process.env.PORT) || 3000
 
 interface NexusConfig {
-  hosts?: { key: string; name: string; url: string; interface?: string }[]
+  hosts?: (HostConfig & { url: string; interface?: string })[]
   services?: { section: string; items: { name: string; icon: string; href: string; desc: string; check?: string }[] }[]
   overview_services?: string[]
   wol?: WolConfig
@@ -38,6 +39,7 @@ try {
 
 // Initialize Glances proxy with host URLs from config
 initGlancesProxy(config.hosts || [])
+initHosts(config.hosts || [])
 const wolEnabled = initWol(config.wol)
 // One check per href, so an href listed in two sections is checked once per run; an item with a check URL wins
 const statusTargets = new Map<string, string>()
@@ -67,6 +69,7 @@ app.get('/api/config', (_req, res) => {
 
 // API middleware (before static files)
 app.use(glancesMiddleware)
+app.use(hostsMiddleware)
 app.use(piholeMiddleware)
 app.use(mediaMiddleware)
 app.use(videoDlMiddleware)
