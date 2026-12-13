@@ -9,10 +9,10 @@ const log = logger('pihole')
 const PIHOLE_URL = process.env.PIHOLE_URL || ''
 const PIHOLE_PASSWORD = process.env.PIHOLE_PASSWORD || ''
 
-let sessionId: string | null = null
-let authInflight: Promise<string> | null = null
+let authHeaders: Record<string, string> | null = null
+let authInflight: Promise<Record<string, string>> | null = null
 
-async function authenticate(): Promise<string> {
+async function authenticate(): Promise<Record<string, string>> {
   log.info('Authenticating with Pi-hole')
   const res = await fetch(`${PIHOLE_URL}/api/auth`, {
     method: 'POST',
@@ -22,28 +22,29 @@ async function authenticate(): Promise<string> {
   })
   if (!res.ok) throw new Error(`Pi-hole auth failed: ${res.status}`)
   const data: any = await res.json()
-  sessionId = data.session?.sid
-  if (!sessionId) throw new Error('No session ID returned')
+  const session = data.session
+  if (!session?.valid && !session?.sid) throw new Error('No session ID returned')
+  authHeaders = session.sid ? { sid: session.sid } : {}
   log.info('Pi-hole authenticated')
-  return sessionId
+  return authHeaders
 }
 
 export async function piholeRequest(path: string, retry = true): Promise<any> {
   if (!PIHOLE_URL) throw new Error('Pi-hole not configured')
-  if (!sessionId) {
+  if (authHeaders === null) {
     // Share one in-flight login: every login holds one of Pi-hole's limited API sessions
     authInflight ??= authenticate().finally(() => { authInflight = null })
     await authInflight
   }
-  const sid = sessionId!
+  const sent = authHeaders
   const res = await fetch(`${PIHOLE_URL}/api${path}`, {
-    headers: { sid },
+    headers: sent ?? {},
     signal: AbortSignal.timeout(10_000),
   })
   if (res.status === 401 && retry) {
     log.warn('Pi-hole session expired, re-authenticating')
     // A late 401 must not discard a session another request just created
-    if (sessionId === sid) sessionId = null
+    if (authHeaders === sent) authHeaders = null
     return piholeRequest(path, false)
   }
   if (!res.ok) throw new Error(`Pi-hole API error: ${res.status}`)
