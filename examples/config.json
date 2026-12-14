@@ -25,6 +25,9 @@
     { "name": "TrueNAS",   "key": "truenas", "proxmox": "qemu/200", "truenas": true }
   ],
   "overview_services": ["Proxmox", "Pi-hole", "TrueNAS", "Plex"],
+  "heartbeats": [
+    { "job": "nightly-backup", "name": "Nightly backup", "interval": 86400, "grace": 3600 }
+  ],
   "wol": {
     "name": "My PC",
     "hostname": "my-pc.lan",
