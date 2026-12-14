@@ -30,20 +30,15 @@
     const out = new Map()
 
     for (const [key, data] of hostData) {
-      if (!data || data.error || !data.cpuTimestamps?.length) {
+      const h = data.history
+      if (!h) {
         out.set(key, data)
         continue
       }
 
-      const startIdx = cutoffIndex(data.cpuTimestamps, activeRange.seconds)
-      out.set(key, {
-        ...data,
-        cpuHistory: {
-          user: data.cpuHistory?.user.slice(startIdx) ?? [],
-          system: data.cpuHistory?.system.slice(startIdx) ?? [],
-        },
-        cpuTimestamps: data.cpuTimestamps?.slice(startIdx) ?? [],
-      })
+      const startIdx = cutoffIndex(h.ts, activeRange.seconds)
+      const cut = (a: number[]) => a.slice(startIdx)
+      out.set(key, { ...data, history: { ts: h.ts.slice(startIdx), cpu: cut(h.cpu), rx: cut(h.rx), tx: cut(h.tx) } })
     }
     return out
   })

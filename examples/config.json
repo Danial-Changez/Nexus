@@ -20,11 +20,14 @@
     }
   ],
   "hosts": [
-    { "name": "Docker VM", "key": "docker",  "url": "https://glances-docker.example.com" },
-    { "name": "Proxmox",   "key": "proxmox", "url": "https://glances-proxmox.example.com" },
-    { "name": "TrueNAS",   "key": "truenas", "url": "https://glances-truenas.example.com" }
+    { "name": "Docker VM", "key": "docker",  "proxmox": "qemu/201", "docker": "http://docker-socket-proxy:2375" },
+    { "name": "Proxmox",   "key": "proxmox", "proxmox": "node/pve" },
+    { "name": "TrueNAS",   "key": "truenas", "proxmox": "qemu/200", "truenas": true }
   ],
   "overview_services": ["Proxmox", "Pi-hole", "TrueNAS", "Plex"],
+  "heartbeats": [
+    { "job": "nightly-backup", "name": "Nightly backup", "interval": 86400, "grace": 3600 }
+  ],
   "wol": {
     "name": "My PC",
     "hostname": "my-pc.lan",

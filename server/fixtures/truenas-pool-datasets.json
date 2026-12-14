@@ -1,0 +1,69 @@
+[
+  {
+    "id": "tank",
+    "type": "FILESYSTEM",
+    "name": "tank",
+    "pool": "tank",
+    "used": {
+      "parsed": 4398046511104,
+      "rawvalue": "4398046511104",
+      "value": "4 TiB",
+      "source": "NONE",
+      "source_info": null
+    },
+    "available": {
+      "parsed": 7696581394432,
+      "rawvalue": "7696581394432",
+      "value": "7 TiB",
+      "source": "NONE",
+      "source_info": null
+    },
+    "mountpoint": "/mnt/tank",
+    "children": [
+      {
+        "id": "tank/home",
+        "type": "FILESYSTEM",
+        "name": "tank/home",
+        "pool": "tank",
+        "used": {
+          "parsed": 12582912,
+          "rawvalue": "12582912",
+          "value": "12 MiB",
+          "source": "NONE",
+          "source_info": null
+        },
+        "available": {
+          "parsed": 7696581394432,
+          "rawvalue": "7696581394432",
+          "value": "7 TiB",
+          "source": "NONE",
+          "source_info": null
+        },
+        "mountpoint": "/mnt/tank/home",
+        "children": []
+      },
+      {
+        "id": "tank/share",
+        "type": "FILESYSTEM",
+        "name": "tank/share",
+        "pool": "tank",
+        "used": {
+          "parsed": 3298534883328,
+          "rawvalue": "3298534883328",
+          "value": "3 TiB",
+          "source": "NONE",
+          "source_info": null
+        },
+        "available": {
+          "parsed": 7696581394432,
+          "rawvalue": "7696581394432",
+          "value": "7 TiB",
+          "source": "NONE",
+          "source_info": null
+        },
+        "mountpoint": "/mnt/tank/share",
+        "children": []
+      }
+    ]
+  }
+]

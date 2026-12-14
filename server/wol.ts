@@ -8,14 +8,13 @@
 import type { IncomingMessage, ServerResponse } from 'http'
 import { createSocket } from 'dgram'
 import { execFile } from 'child_process'
-import { cached } from './http.ts'
+import { cached, hasToken, sendJson } from './http.ts'
 import { piholeRequest } from './pihole-proxy.ts'
 import { logger } from './log.ts'
 
 const SSH_KEY = '/config/ssh_key'
 
 const log = logger('wol')
-const API_TOKEN = process.env.NEXUS_API_TOKEN || ''
 
 export interface WolConfig {
   name?: string
@@ -42,7 +41,7 @@ export function initWol(cfg: WolConfig | undefined): boolean {
   }
   wolConfig = cfg
   log.info(`WoL enabled for "${cfg.name || cfg.hostname}" (MAC ${cfg.mac}, broadcast ${cfg.broadcast || '255.255.255.255'})`)
-  if (!API_TOKEN) {
+  if (!process.env.NEXUS_API_TOKEN) {
     log.warn('NEXUS_API_TOKEN not set — wake/shutdown endpoints are disabled')
   }
   return true
@@ -105,12 +104,6 @@ function getDeviceIp(device: PiholeDevice): string | null {
   return (v4.find(e => matchesHost(e.name)) ?? v4[0])?.ip || null
 }
 
-function jsonRes(res: ServerResponse, statusCode: number, data: unknown): void {
-  res.statusCode = statusCode
-  res.setHeader('Content-Type', 'application/json')
-  res.end(JSON.stringify(data))
-}
-
 type NextFn = () => void
 
 export function wolMiddleware(req: IncomingMessage, res: ServerResponse, next: NextFn): void {
@@ -124,15 +117,8 @@ export function wolMiddleware(req: IncomingMessage, res: ServerResponse, next: N
   if ((req.url === '/api/wol/shutdown' || req.url === '/api/wol/wake') && req.method === 'POST') {
     // Wake/shutdown change state (shutdown SSHes into the machine), so they
     // stay off until NEXUS_API_TOKEN is set, then need a matching X-Nexus-Token.
-    if (!API_TOKEN) {
-      jsonRes(res, 503, { error: 'Wake and shutdown are disabled until NEXUS_API_TOKEN is set' })
-      return
-    }
-    if (req.headers['x-nexus-token'] !== API_TOKEN) {
-      log.warn(`Unauthorized ${req.url} attempt`)
-      jsonRes(res, 401, { error: 'Invalid or missing API token' })
-      return
-    }
+    const disabled = 'Wake and shutdown are disabled until NEXUS_API_TOKEN is set'
+    if (!hasToken(req, res, process.env.NEXUS_API_TOKEN, log, disabled)) return
     if (req.url === '/api/wol/shutdown') handleShutdown(res)
     else handleWake(res)
     return
@@ -148,17 +134,17 @@ async function handleStatus(res: ServerResponse): Promise<void> {
   try {
     const device = await findDeviceCached()
     const age = Math.floor(Date.now() / 1000) - (device.lastQuery || 0)
-    jsonRes(res, 200, { name: wolConfig!.name || wolConfig!.hostname, online: age < 300 })
+    sendJson(res, 200, { name: wolConfig!.name || wolConfig!.hostname, online: age < 300 })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error'
     log.warn(`Pi-hole status lookup failed, reporting offline: ${message}`)
-    jsonRes(res, 200, { name: wolConfig!.name || wolConfig!.hostname, online: false })
+    sendJson(res, 200, { name: wolConfig!.name || wolConfig!.hostname, online: false })
   }
 }
 
 async function handleShutdown(res: ServerResponse): Promise<void> {
   if (!wolConfig!.ssh_user) {
-    jsonRes(res, 400, { error: 'No ssh_user configured' })
+    sendJson(res, 400, { error: 'No ssh_user configured' })
     return
   }
   try {
@@ -179,11 +165,11 @@ async function handleShutdown(res: ServerResponse): Promise<void> {
         else resolve()
       })
     })
-    jsonRes(res, 200, { success: true })
+    sendJson(res, 200, { success: true })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error'
     log.error(`WoL shutdown failed: ${message}`)
-    jsonRes(res, 502, { error: message })
+    sendJson(res, 502, { error: message })
   }
 }
 
@@ -192,10 +178,10 @@ async function handleWake(res: ServerResponse): Promise<void> {
   try {
     log.info(`Sending WoL magic packet to ${wolConfig!.mac} via ${broadcast}`)
     await sendMagicPacket(wolConfig!.mac, broadcast)
-    jsonRes(res, 200, { success: true })
+    sendJson(res, 200, { success: true })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error'
     log.error(`WoL wake failed: ${message}`)
-    jsonRes(res, 502, { error: message })
+    sendJson(res, 502, { error: message })
   }
 }

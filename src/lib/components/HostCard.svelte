@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Host, HostData } from '../types.js'
   import Icon from './Icon.svelte'
-  import { fmt, fmtAgo, fmtRate } from '../utils/format.js'
+  import { errorHint, fmt, fmtAgo, fmtRate } from '../utils/format.js'
   import { clock } from '../utils/clock.svelte.js'
   import MetricRow from './MetricRow.svelte'
   import MiniSpark from './MiniSpark.svelte'
@@ -22,16 +22,18 @@
   let ok = $derived(!!data && !data.error)
   let status = $derived(!data ? 'loading' : data.error ? 'offline' : data.stale ? 'stale' : 'online')
 
-  let user = $derived(data?.cpuHistory?.user ?? [])
-  let system = $derived(data?.cpuHistory?.system ?? [])
-  let total = $derived(user.map((u, i) => u + (system[i] || 0)))
+  let total = $derived(data?.history?.cpu ?? [])
+  let timestamps = $derived(data?.history?.ts ?? [])
+  let rx = $derived(data?.history?.rx ?? [])
+  let tx = $derived(data?.history?.tx ?? [])
+  let net = $derived(rx.length ? { rx: rx.at(-1)!, tx: tx.at(-1) ?? 0 } : null)
   let avgCpu = $derived(total.length ? total.reduce((a, b) => a + b, 0) / total.length : undefined)
 
   let summary = $derived.by(() => {
     if (!total.length) return ''
     let peak = 0
     for (let i = 1; i < total.length; i++) if (total[i] > total[peak]) peak = i
-    const at = data?.cpuTimestamps?.[peak]
+    const at = timestamps[peak]
     const when = at ? ` at ${new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
     return `Peak ${Math.round(total[peak])}%${when}, average ${Math.round(avgCpu ?? 0)}%`
   })
@@ -89,12 +91,14 @@
         value={data!.mem?.percent ?? 0}
         detail="{fmt(data!.mem?.used ?? 0)} of {fmt(data!.mem?.total ?? 0)}"
       />
-      <MetricRow
-        icon="server"
-        label="Disk"
-        value={data!.fs?.percent ?? 0}
-        detail="{fmt(data!.fs?.used ?? 0)} of {fmt(data!.fs?.size ?? 0)}"
-      />
+      {#if data!.fs}
+        <MetricRow
+          icon="server"
+          label="Disk"
+          value={data!.fs.percent}
+          detail="{fmt(data!.fs.used)} of {fmt(data!.fs.size)}"
+        />
+      {/if}
     </div>
 
     {#if compact}
@@ -103,52 +107,35 @@
           {@const recent = total.slice(-SPARK_POINTS)}
           <span class="trend-label">CPU</span>
           <!-- Floor of 20% keeps idle noise flat instead of filling the line -->
-          <MiniSpark points={recent} max={Math.max(20, ...recent)} color="var(--series-2)" label="CPU trend: {summary}" />
+          <MiniSpark points={recent} max={Math.max(20, ...recent)} color="var(--series-1)"
+                     label="CPU trend: {summary}" />
         {/if}
-        <span class="trend-label">Network</span>
-        {#if (data!.netHistory?.length ?? 0) > 1}
-          <MiniSpark points={data!.netHistory ?? []} color="var(--series-1)" label="Network trend, now {fmtRate((data!.net?.rx ?? 0) + (data!.net?.tx ?? 0))}" />
-        {:else}
-          <span class="trend-label">{fmtRate((data!.net?.rx ?? 0) + (data!.net?.tx ?? 0))}</span>
+        {#if net}
+          {@const traffic = rx.map((r, i) => r + (tx[i] ?? 0)).slice(-SPARK_POINTS)}
+          <span class="trend-label">Network</span>
+          <MiniSpark points={traffic} color="var(--series-1)" label="Network trend, now {fmtRate(net.rx + net.tx)}" />
         {/if}
       </div>
     {:else}
       {@const pct = (v: number) => `${v.toFixed(1)}%`}
       <div class="cpu-chart">
-        <div class="cpu-chart-header">
-          <h3 class="cpu-chart-title">CPU history</h3>
-          <div class="cpu-legend">
-            <span class="cpu-legend-item"><span class="cpu-legend-dot user"></span>User</span>
-            <span class="cpu-legend-item"><span class="cpu-legend-dot system"></span>System</span>
-          </div>
-        </div>
+        <h3 class="cpu-chart-title">CPU history</h3>
         {#if summary}<p class="cpu-summary">{summary}</p>{/if}
         <Sparkline
-          series={[
-            { points: total, color: 'series2' },
-            { points: user, color: 'series1' },
-          ]}
-          timestamps={data!.cpuTimestamps ?? []}
+          series={[{ points: total, color: 'series1' }]}
+          {timestamps}
           maxVal={100}
           fmtAxis={v => `${v}%`}
           endDot
           label="{host.name} CPU usage. {summary}"
-          rows={i => [
-            { dot: 'series1', label: 'User', value: pct(user[i] ?? 0) },
-            { dot: 'series2', label: 'System', value: pct(system[i] ?? 0) },
-            { dot: 'muted', label: 'Total', value: pct((user[i] ?? 0) + (system[i] ?? 0)), divider: true },
-          ]}
+          rows={i => [{ dot: 'series1', label: 'CPU', value: pct(total[i] ?? 0) }]}
         />
       </div>
 
-      <NetworkStats net={data!.net} />
+      <NetworkStats {net} />
     {/if}
   {:else if data}
-    <p class="error-msg">
-      {data.error === 'HTTP 404'
-        ? `Glances on ${host.name} answered 404. Nexus needs Glances 5 with its cpu, mem and fs plugins on.`
-        : `Glances on ${host.name} isn't responding (${data.error}). Check that the host is on and Glances is running.`}
-    </p>
+    <p class="error-msg">{errorHint('Proxmox', data.error)}</p>
   {:else}
     <div class="loading-rows" aria-hidden="true">
       {#each [0, 1, 2] as i (i)}
@@ -266,13 +253,6 @@
     border-top: 1px solid var(--border);
   }
 
-  .cpu-chart-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-
   .cpu-chart-title {
     font-size: var(--text-xs);
     color: var(--muted-foreground);
@@ -285,29 +265,6 @@
     margin: 0.2rem 0 0.5rem;
     font-variant-numeric: tabular-nums;
   }
-
-  .cpu-legend {
-    display: flex;
-    gap: 1rem;
-  }
-
-  .cpu-legend-item {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: var(--text-xs);
-    color: var(--muted-foreground);
-  }
-
-  .cpu-legend-dot {
-    width: 8px;
-    height: 3px;
-    border-radius: 2px;
-    forced-color-adjust: none; /* keeps the key matching the canvas lines */
-  }
-
-  .cpu-legend-dot.user { background: var(--series-1); }
-  .cpu-legend-dot.system { background: var(--series-2); }
 
   @media (max-width: 480px) {
     .metrics { flex-direction: column; gap: 0.85rem; }

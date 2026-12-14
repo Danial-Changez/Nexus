@@ -7,25 +7,23 @@
   import Icon from '../lib/components/Icon.svelte'
   import PageHeader from '../lib/components/PageHeader.svelte'
   import StatusIcon from '../lib/components/StatusIcon.svelte'
-  import * as glances from '../lib/glances.js'
+  import { containers as fetchAll, type HostContainer } from '../lib/api.js'
 
   interface Props {
     hosts?: Host[]
   }
 
-  type ContainerInfo = glances.Container & { host: string; hostKey: string }
-
   let { hosts = [] }: Props = $props()
 
-  let containers = $state<ContainerInfo[]>([])
+  let containers = $state<HostContainer[]>([])
   let loading = $state(true)
 
   async function fetchContainers() {
-    const allResults = await Promise.all(hosts.map((h: Host): Promise<ContainerInfo[]> =>
-      glances.containers(h.key).then(cs => cs.map(c => ({ ...c, host: h.name, hostKey: h.key })), () => [])
-    ))
-    containers = allResults.flat().sort((a, b) => +b.running - +a.running || a.name.localeCompare(b.name))
-    loading = false
+    try {
+      containers = (await fetchAll(hosts)).sort((a, b) => +b.running - +a.running || a.name.localeCompare(b.name))
+    } finally {
+      loading = false
+    }
   }
 
   // Hosts arrive with the config; start polling once they're known
@@ -65,7 +63,7 @@
   let runningCount = $derived(containers.filter(c => c.running).length)
 </script>
 
-<PageHeader title="Containers" subtitle="Docker containers reported by Glances on each host">
+<PageHeader title="Containers" subtitle="Docker containers on each host">
   <div class="page-stat">
     <div class="page-stat-value">{runningCount} running</div>
     <div class="page-stat-label">of {containers.length} containers</div>
@@ -107,7 +105,7 @@
   <div class="empty-state">
     <span class="empty-icon"><Icon name="box" size="48px" /></span>
     <p>No containers reported</p>
-    <span class="empty-hint">Enable the Glances Docker plugin on your hosts to list their containers here.</span>
+    <span class="empty-hint">Give a host a <code>docker</code> URL in config.json to list its containers here.</span>
   </div>
 {:else if filtered.length === 0}
   <div class="empty-state">

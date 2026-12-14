@@ -5,10 +5,11 @@ import { fileURLToPath } from 'url'
 import { logger } from './log.ts'
 import { piholeMiddleware } from './pihole-proxy.ts'
 import { mediaMiddleware } from './media-proxy.ts'
-import { glancesMiddleware, initGlancesProxy } from './glances-proxy.ts'
+import { hostsMiddleware, initHosts, type HostConfig } from './hosts.ts'
 import { wolMiddleware, initWol, type WolConfig } from './wol.ts'
 import { videoDlMiddleware } from './video-dl-proxy.ts'
 import { initStatus, statusMiddleware } from './status.ts'
+import { heartbeatMiddleware, initHeartbeats, type HeartbeatJob } from './heartbeat.ts'
 import { modelsMiddleware } from './models/index.ts'
 
 const log = logger('server')
@@ -16,9 +17,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const PORT = Number(process.env.PORT) || 3000
 
 interface NexusConfig {
-  hosts?: { key: string; name: string; url: string; interface?: string }[]
+  hosts?: HostConfig[]
   services?: { section: string; items: { name: string; icon: string; href: string; desc: string; check?: string }[] }[]
   overview_services?: string[]
+  heartbeats?: HeartbeatJob[]
   wol?: WolConfig
 }
 
@@ -36,23 +38,23 @@ try {
   log.warn(`Could not load config from ${configPath}: ${message}`)
 }
 
-// Initialize Glances proxy with host URLs from config
-initGlancesProxy(config.hosts || [])
+initHosts(config.hosts || [])
+initHeartbeats(config.heartbeats || [])
 const wolEnabled = initWol(config.wol)
 // One check per href, so an href listed in two sections is checked once per run; an item with a check URL wins
-const statusTargets = new Map<string, string>()
+const statusTargets = new Map<string, [url: string, name: string]>()
 for (const i of (config.services || []).flatMap(g => g.items)) {
-  if (i.check || !statusTargets.has(i.href)) statusTargets.set(i.href, i.check ?? i.href)
+  if (i.check || !statusTargets.has(i.href)) statusTargets.set(i.href, [i.check ?? i.href, i.name])
 }
-initStatus([...statusTargets])
+initStatus([...statusTargets].map(([href, [url, name]]) => [href, url, name]))
 
 const app = express()
 
 // Config endpoint — whitelist what the frontend needs; internal details
-// (glances URLs, MACs, ssh users, anything else in config.json) stay
+// (metric sources, MACs, ssh users, anything else in config.json) stay
 // server-side.
 const clientConfig = {
-  hosts: (config.hosts || []).map(h => ({ key: h.key, name: h.name, interface: h.interface })),
+  hosts: (config.hosts || []).map(h => ({ key: h.key, name: h.name })),
   services: (config.services || []).map(g => ({
     section: g.section,
     items: g.items.map(({ name, icon, href, desc }) => ({ name, icon, href, desc })),
@@ -66,12 +68,13 @@ app.get('/api/config', (_req, res) => {
 })
 
 // API middleware (before static files)
-app.use(glancesMiddleware)
+app.use(hostsMiddleware)
 app.use(piholeMiddleware)
 app.use(mediaMiddleware)
 app.use(videoDlMiddleware)
 app.use(wolMiddleware)
 app.use(statusMiddleware)
+app.use(heartbeatMiddleware)
 app.use(modelsMiddleware)
 
 // Serve static build

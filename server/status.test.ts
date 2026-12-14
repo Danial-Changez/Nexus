@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { check, initStatus, record, statusMiddleware, type ServiceHistory } from './status.ts'
+import { check, initStatus, pingHealthchecks, record, statusMiddleware, type ServiceHistory } from './status.ts'
 
 test('a service is up unless it answers 5xx or does not answer at all', async () => {
   const server = createServer((req, res) => {
@@ -60,13 +60,34 @@ test('a service with a check URL is checked there but reported under its href', 
   await once(server, 'listening')
   const href = 'http://127.0.0.1:1/behind-sign-in'
   try {
-    initStatus([[href, `http://127.0.0.1:${(server.address() as AddressInfo).port}/ping`]])
+    initStatus([[href, `http://127.0.0.1:${(server.address() as AddressInfo).port}/ping`, 'Behind sign-in']])
     let status: ServiceHistory | undefined
     for (let i = 0; i < 50 && !status; i++) {
       await new Promise(resolve => setTimeout(resolve, 20))
       status = await statusFor(href)
     }
     assert.equal(status?.history.at(-1)?.up, true, 'the dead href was not the URL checked')
+  } finally {
+    server.close()
+  }
+})
+
+test('Healthchecks.io is pinged only when the check loop finished in the last 5 minutes', async () => {
+  const pings: string[] = []
+  const server = createServer((req, res) => {
+    pings.push(req.url ?? '')
+    res.writeHead(req.url === '/gone' ? 404 : 200).end('OK')
+  }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const now = Date.now()
+  try {
+    assert.equal(await pingHealthchecks(`${url}/ping`, now - 30_000, now), true)
+    assert.equal(await pingHealthchecks(`${url}/ping`, now - 5 * 60_000, now), true, 'one interval ago still counts')
+    assert.equal(await pingHealthchecks(`${url}/ping`, now - 5 * 60_000 - 1, now), false)
+    assert.equal(await pingHealthchecks(`${url}/ping`, 0, now), false, 'a loop that never finished')
+    assert.deepEqual(pings, ['/ping', '/ping'])
+    await assert.rejects(pingHealthchecks(`${url}/gone`, now, now), /HTTP 404/)
   } finally {
     server.close()
   }

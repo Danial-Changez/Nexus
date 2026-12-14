@@ -2,11 +2,10 @@
 
 export const SVC_ICON = 'https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg'
 
-// The glances URL stays server-side; the frontend reaches hosts via /api/glances/:key
+// Metric sources (Proxmox resource, Docker URL) stay server-side
 export interface Host {
   key: string
   name: string
-  interface?: string
 }
 
 export interface NetData {
@@ -14,18 +13,38 @@ export interface NetData {
   tx: number
 }
 
-export interface HostData {
-  error?: string          // why the latest fetch failed, e.g. "HTTP 404"
-  cpu?: { total: number; cpucore?: number }
-  mem?: { percent: number; used: number; total: number }
+/** One entry of /api/hosts (see server/proxmox.ts). */
+export interface HostMetrics {
+  cpu: { total: number; cpucore: number }
+  mem: { percent: number; used: number; total: number }
   fs?: { percent: number; used: number; size: number }
-  net?: NetData | null
-  cpuHistory?: { user: number[]; system: number[] }
-  cpuTimestamps?: string[]
-  uptime?: number         // seconds
-  netHistory?: number[]   // rx+tx samples from the 10s poll, for the Overview sparkline
+  uptime: number          // seconds
+  netTotal?: NetData      // bytes since the guest started
+}
+
+/** One entry of /api/hosts/history, oldest first: CPU percent and bytes per second. */
+export interface HostHistory {
+  ts: string[]
+  cpu: number[]
+  rx: number[]
+  tx: number[]
+}
+
+export interface HostData extends Partial<HostMetrics> {
+  error?: string          // why the latest fetch failed, e.g. "HTTP 401"
+  history?: HostHistory
   updatedAt?: number      // last successful fetch
   stale?: boolean         // latest fetch failed; values are from updatedAt
+}
+
+/** One container of /api/containers (see server/docker.ts). */
+export interface Container {
+  id: string
+  name: string
+  image: string
+  running: boolean
+  cpu: number | null      // percent of one CPU
+  mem: number | null      // bytes
 }
 
 export interface ServiceItem {
@@ -51,6 +70,15 @@ export interface Check {
 export interface ServiceHistory {
   history: Check[]
   downSince?: number
+}
+
+/** One entry of /api/heartbeats (see server/heartbeat.ts). */
+export interface Heartbeat {
+  job: string
+  name: string
+  interval: number        // seconds
+  lastBeat?: number
+  late: boolean
 }
 
 export interface ServiceStatus {

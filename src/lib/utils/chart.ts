@@ -54,13 +54,14 @@ export function drawXLabels(ctx: CanvasRenderingContext2D, pad: Pad, w: number, 
   ctx.font = '11px "Mona Sans", system-ui, sans-serif'
   ctx.textBaseline = 'top'
   ctx.fillStyle = 'oklch(0.705 0.015 286.067)'
-  const n = Math.min(5, timestamps.length)
+  const fmt = (ts: string) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const labelW = Math.max(...[timestamps[0], timestamps.at(-1)!].map(ts => ctx.measureText(fmt(ts)).width))
+  const n = Math.max(2, Math.min(5, timestamps.length, Math.floor(w / (2 * labelW)) + 1))
   for (let i = 0; i < n; i++) {
     const idx = Math.round((i / (n - 1)) * (timestamps.length - 1))
     const ts = timestamps[idx]
     if (!ts) continue
-    const d = new Date(ts)
-    const label = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    const label = fmt(ts)
     const x = pad.l + (idx / (timestamps.length - 1)) * w
     ctx.textAlign = i === 0 ? 'left' : i === n - 1 ? 'right' : 'center'
     ctx.fillText(label, x, pad.t + h + 4)

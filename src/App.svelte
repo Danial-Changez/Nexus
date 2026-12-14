@@ -13,11 +13,11 @@
   import { poll } from './lib/utils/poll.js'
   import { hashPage } from './lib/utils/hash.js'
   import { PAGE_IDS } from './lib/pages.js'
-  import { SVC_ICON, type Host, type HostData, type ServiceGroup, type ServiceHistory, type ServiceItem, type ServiceStatus, type WolConfig, type WolStatus } from './lib/types.js'
-  import { isVirtualInterface } from './lib/utils/hosts.js'
-  import * as glances from './lib/glances.js'
-
-  const NET_SAMPLES = 60
+  import {
+    SVC_ICON, type Heartbeat, type Host, type HostData, type HostHistory, type HostMetrics, type ServiceGroup,
+    type ServiceHistory, type ServiceItem, type ServiceStatus, type WolConfig, type WolStatus,
+  } from './lib/types.js'
+  import { getJson } from './lib/api.js'
 
   let activePage = $state(PAGE_IDS.includes(hashPage()) ? hashPage() : 'overview')
   // Below 768px the sidebar starts collapsed and opens over the content
@@ -71,57 +71,41 @@
     }
   }
 
-  // ── Telemetry State ──
+  // ── Telemetry State (read server-side from Proxmox and TrueNAS, see server/hosts.ts) ──
   let hostData = $state<Map<string, HostData>>(new Map())
-
-  async function fetchHost(host: Host): Promise<HostData> {
-    try {
-      const [cpu, mem, fs, ifaces, history, uptime] = await Promise.all([
-        glances.cpu(host.key),
-        glances.mem(host.key),
-        glances.fs(host.key),
-        glances.network(host.key).catch(() => null),
-        glances.cpuHistory(host.key).catch(() => null),
-        glances.uptime(host.key).catch(() => undefined),
-      ])
-
-      let net = null
-      if (ifaces?.length) {
-        const iface = host.interface
-          ? (ifaces.find(i => i.name === host.interface) ?? ifaces[0])
-          : (ifaces.filter(i => !isVirtualInterface(i.name)).sort((a, b) => b.rx + b.tx - (a.rx + a.tx))[0] ?? ifaces[0])
-        net = { rx: iface.rx, tx: iface.tx }
-      }
-
-      return {
-        // The filesystem holding the most data: a containerized Glances lists its own small mounts first
-        cpu, mem, fs: fs.toSorted((a, b) => b.used - a.used)[0], net, uptime,
-        cpuHistory: { user: history?.series.user ?? [], system: history?.series.system ?? [] },
-        cpuTimestamps: history?.ts ?? [],
-        updatedAt: Date.now(),
-      }
-    } catch (err) {
-      return { error: err instanceof Error ? err.message : 'no response' }
-    }
-  }
+  let hostHistory = $state<Map<string, HostHistory>>(new Map())
+  let hostView = $derived(new Map([...hostData].map(([key, d]) => [key, { ...d, history: hostHistory.get(key) }])))
 
   async function refreshHosts() {
     if (!hosts.length) return
-    const results = await Promise.all(
-      hosts.map(async (h: Host): Promise<[string, HostData]> => {
-        const prev = hostData.get(h.key)
-        const next = await fetchHost(h)
-        // Keep the last good values on failure, marked stale
-        if (next.error) return [h.key, prev?.updatedAt ? { ...prev, stale: true } : next]
-        const sample = (next.net?.rx ?? 0) + (next.net?.tx ?? 0)
-        return [h.key, { ...next, netHistory: [...(prev?.netHistory ?? []), sample].slice(-NET_SAMPLES) }]
-      })
-    )
-    hostData = new Map(results)
+    let body: Record<string, HostMetrics | { error: string }>
+    try {
+      body = await getJson('/api/hosts')
+    } catch (err) {
+      const error = err instanceof Error ? err.message : 'no response'
+      body = Object.fromEntries(hosts.map(h => [h.key, { error }]))
+    }
+    hostData = new Map(hosts.map((h: Host): [string, HostData] => {
+      const prev = hostData.get(h.key)
+      const next = body[h.key] ?? { error: 'not reported' }
+      // Keep the last good values on failure, marked stale
+      if ('error' in next) return [h.key, prev?.updatedAt ? { ...prev, stale: true } : { error: next.error }]
+      return [h.key, { ...next, updatedAt: Date.now() }]
+    }))
   }
 
-  // ── Service Status (checked server-side, see server/status.ts) ──
+  async function refreshHistory() {
+    if (!hosts.length) return
+    type Raw = Omit<HostHistory, 'ts'> & { ts: number[] }
+    const body = await getJson<Record<string, Raw | { error: string }>>('/api/hosts/history')
+    const fresh = Object.entries(body).flatMap(([key, h]) =>
+      'error' in h ? [] : [[key, { ...h, ts: h.ts.map(t => new Date(t * 1000).toISOString()) }] as const])
+    hostHistory = new Map([...hostHistory, ...fresh])
+  }
+
+  // ── Service Status and heartbeats (checked server-side, see server/status.ts) ──
   let serviceStatus = $state<Map<string, ServiceStatus>>(new Map())
+  let heartbeats = $state<Heartbeat[]>([])
 
   function toStatus({ history, downSince }: ServiceHistory): ServiceStatus {
     const last = history.at(-1)
@@ -136,6 +120,7 @@
       const data: Record<string, ServiceHistory> = await res.json()
       serviceStatus = new Map(Object.entries(data).map(([href, h]) => [href, toStatus(h)]))
     } catch { /* keep last known; StatusLine shows its age */ }
+    heartbeats = await getJson<Heartbeat[]>('/api/heartbeats').catch(() => heartbeats)
   }
 
   // ── Upstream health (Pi-hole, media stack) for the Overview status sentence ──
@@ -198,6 +183,7 @@
     loadConfig().then(() => {
       stops = [
         poll(refreshHosts, 10000),
+        poll(refreshHistory, 60000),
         poll(refreshServices, 30000),
         poll(refreshWolStatus, 10000),
         poll(refreshUpstreams, 60000),
@@ -217,15 +203,18 @@
 
   <main class="main-content" class:sidebar-collapsed={collapsed}>
     {#if activePage === 'overview'}
-      <Overview {hosts} {services} {overviewServiceNames} {hostData} {serviceStatus} {upstreamProblems} {wolConfig} {wolStatus} />
+      <Overview
+        {hosts} {services} {overviewServiceNames} hostData={hostView} {serviceStatus} {heartbeats} {upstreamProblems}
+        {wolConfig} {wolStatus}
+      />
     {:else if activePage === 'metrics'}
-      <Metrics {hosts} {hostData} />
+      <Metrics {hosts} hostData={hostView} />
     {:else if activePage === 'services'}
-      <Services {services} {serviceStatus} />
+      <Services {services} {serviceStatus} {heartbeats} />
     {:else if activePage === 'containers'}
       <Containers {hosts} />
     {:else if activePage === 'network'}
-      <Network {hosts} />
+      <Network {hosts} hostData={hostView} />
     {:else if activePage === 'media'}
       <Media />
     {:else if activePage === 'models'}
