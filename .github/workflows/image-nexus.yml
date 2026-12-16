@@ -100,7 +100,6 @@ jobs:
           images: ghcr.io/danial-changez/nexus
           tags: |
             type=raw,value=1.${{ github.run_number }}.${{ github.run_attempt }}
-            type=raw,value=1
           labels: org.opencontainers.image.title=nexus
           annotations: org.opencontainers.image.title=nexus
       - id: push
@@ -116,16 +115,28 @@ jobs:
           annotations: ${{ steps.meta.outputs.annotations }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Run the pushed image
+        env:
+          IMAGE: ghcr.io/danial-changez/nexus
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          docker run -d --name smoke -p 127.0.0.1:3000:3000 "$IMAGE@$DIGEST"
+          curl -fsS --retry 15 --retry-delay 2 --retry-all-errors -o /dev/null http://127.0.0.1:3000/ ||
+            { docker logs smoke; exit 1; }
       - name: Check the registry has the pushed digest
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
-          for tag in $TAGS; do
-            got=$(docker buildx imagetools inspect "$tag" | awk '$1 == "Digest:" { print $2; exit }')
-            echo "$tag: pushed $DIGEST, registry $got"
-            test "$got" = "$DIGEST"
-          done
+          got=$(docker buildx imagetools inspect "$TAGS" | awk '$1 == "Digest:" { print $2; exit }')
+          echo "pushed $DIGEST, registry $got"
+          test "$got" = "$DIGEST"
+      - name: Move tag 1 to the verified image
+        env:
+          IMAGE: ghcr.io/danial-changez/nexus
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          docker buildx imagetools create -t "$IMAGE:1" "$IMAGE@$DIGEST"
       - name: Ping Healthchecks.io
         env:
           HEALTHCHECKS_URL: ${{ secrets.HEALTHCHECKS_URL_NEXUS }}
