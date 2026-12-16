@@ -1,0 +1,51 @@
+{
+  "success": true,
+  "resourceSortSupported": true,
+  "data": [
+    {
+      "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "names": ["/web"],
+      "image": "example/web:latest",
+      "imageId": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "command": "docker-entrypoint.sh node server.js",
+      "created": 1797000000,
+      "state": "running",
+      "status": "Up 11 hours",
+      "labels": {},
+      "ports": [],
+      "mounts": [],
+      "networkSettings": { "networks": {} },
+      "hostConfig": { "networkMode": "bridge" },
+      "autoUpdateEnabled": true,
+      "resourceSample": {
+        "sampleTime": "2026-12-15T12:00:00Z",
+        "cpuPercent": 12.5,
+        "memoryUsageBytes": 47812608,
+        "memoryLimitBytes": 8589934592,
+        "blockReadBytes": 0,
+        "blockWriteBytes": 0,
+        "networkRxBytes": 1024,
+        "networkTxBytes": 2048,
+        "pids": 11
+      }
+    },
+    {
+      "id": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "names": ["/old-job"],
+      "image": "example/job:latest",
+      "imageId": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "command": "/entrypoint.sh",
+      "created": 1797000000,
+      "state": "exited",
+      "status": "Exited (0) 2 hours ago",
+      "labels": {},
+      "ports": [],
+      "mounts": [],
+      "networkSettings": { "networks": {} },
+      "hostConfig": { "networkMode": "bridge" },
+      "autoUpdateEnabled": false
+    }
+  ],
+  "counts": { "runningContainers": 1, "stoppedContainers": 1, "totalContainers": 2, "unhealthyContainers": 0, "updatesAvailable": 0 },
+  "pagination": { "totalPages": 1, "totalItems": 2, "currentPage": 1, "itemsPerPage": 2, "hasNextPage": false }
+}

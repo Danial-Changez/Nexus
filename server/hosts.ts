@@ -2,7 +2,7 @@ import { cached, jsonEndpoint } from './http.ts'
 import { logger } from './log.ts'
 import { hostMetrics, parseRrd, pve, rrdPath, type PveResource } from './proxmox.ts'
 import { truenasDisk } from './truenas.ts'
-import { listContainers } from './docker.ts'
+import { listContainers } from './arcane.ts'
 
 const log = logger('hosts')
 
@@ -10,7 +10,7 @@ export interface HostConfig {
   key: string
   name: string
   proxmox?: string
-  docker?: string
+  arcane?: string
   truenas?: boolean
 }
 
@@ -56,7 +56,7 @@ const snapshot = () => perHost(hosts, async h => {
 
 const history = cached(() => perHost(hosts, async h => parseRrd(await pve(rrdPath(await resourceFor(h))))), 60_000)
 
-const containers = cached(() => perHost(hosts.filter(h => h.docker), h => listContainers(h.docker!)), 10_000)
+const containers = cached(() => perHost(hosts.filter(h => h.arcane), h => listContainers(h.arcane!)), 10_000)
 
 export const hostsMiddleware = [
   jsonEndpoint('/api/hosts', snapshot, log),

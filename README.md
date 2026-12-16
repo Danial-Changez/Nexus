@@ -7,7 +7,7 @@ A self-hosted homelab dashboard for Proxmox and TrueNAS hosts, service uptime, D
 
 ![The Nexus overview page: three hosts with CPU, memory and disk, and service status](docs/overview.png)
 
-Nexus is a Svelte 5 single-page app served by a small Express 5 server written in TypeScript. The browser only talks to that server. The server calls Proxmox, TrueNAS, Docker, Pi-hole and your media services itself, so passwords and API keys never reach the browser.
+Nexus is a Svelte 5 single-page app served by a small Express 5 server written in TypeScript. The browser only talks to that server. The server calls Proxmox, TrueNAS, Arcane, Pi-hole and your media services itself, so passwords and API keys never reach the browser.
 
 I built Nexus for my own homelab and published it to show how it works, not as a maintained product.
 
@@ -41,7 +41,7 @@ You configure Nexus with one JSON file and a few environment variables. There is
 - **Service checks.** The server requests every service URL every 30 seconds. A 5xx response or no answer within 5 seconds counts as down. Each service shows its last 30 checks and a latency sparkline.
 - **Alerts.** With SMTP set up, Nexus emails you when a service fails two checks in a row, and once more when it recovers.
 - **Dead-man ping.** With `HC_PING_KEY` and `HC_PING_SLUG` set, Nexus pings [Healthchecks.io](https://healthchecks.io) every 5 minutes while its checks run, so you hear about it when Nexus itself stops.
-- **Containers.** Docker containers from each host's Docker Engine API, through a read-only socket proxy, grouped by host, with CPU and memory. Search by name, image or host, and sort by CPU or memory.
+- **Containers.** Docker containers from each host's [Arcane](https://getarcane.app) environment, with a list-only API key, grouped by host, with CPU and memory. Search by name, image or host, and sort by CPU or memory.
 - **Network.** Receive and transmit history per host from Proxmox, from 10 minutes to 24 hours, and Pi-hole v6 query stats.
 - **Media.** qBittorrent and NZBGet transfers, Sonarr and Radarr queues and missing counts, Prowlarr indexer totals, and the status of a self-hosted video downloader.
 - **Models.** One grid of 3D-printable models from Printables and MakerWorld, plus MyMiniFactory and Cults3D when their keys are set: what's trending, or a keyword search, filtered by category, site and free-only and sorted by trending, popular, newest, best match, most liked or most downloaded. With a [Thingport](https://github.com/TautvydasDerzinskas/Thingport) token, the first page of Trending also lists what's trending on every other site Thingport supports, Thingiverse included. Each card links to the model, and with `THINGPORT_URL` set, an Import button sends it to Thingport.
@@ -77,7 +77,7 @@ The browser uses these endpoints:
 | GET | `/api/status` | The last 30 checks for each service URL, and when a current outage began |
 | GET | `/api/hosts` | CPU, memory, disk, uptime and network totals per host, or an `error` per host |
 | GET | `/api/hosts/history` | The last day of CPU and network rates per host, from Proxmox |
-| GET | `/api/containers` | Containers with CPU and memory, for each host with a `docker` URL |
+| GET | `/api/containers` | Containers with CPU and memory, for each host with an `arcane` environment |
 | GET | `/api/pihole/stats` | Pi-hole summary stats |
 | GET | `/api/media/stats` | Stats for each media service, or an `error` for each one that failed or is not configured |
 | GET | `/api/video-dl` | Video downloader status |
@@ -92,10 +92,9 @@ The `/api/wol/*` endpoints exist only when `config.json` has a valid `wol` block
 
 - **There is no login.** Anyone who can reach Nexus can see your hosts, containers, download queues and Pi-hole stats. Keep it on your LAN or VPN. If it must be reachable from elsewhere, put it behind a reverse proxy that requires authentication and serves HTTPS.
 - **Bind to localhost if only a local reverse proxy should reach Nexus.** Publish the port as `"127.0.0.1:3000:3000"` instead of `"3000:3000"`. With `network_mode: host` this does not apply: Nexus listens on all interfaces, so use a firewall.
-- **What the browser receives.** `/api/config` sends only what the UI displays: host names and keys, service links and icons, and the Wake-on-LAN name and hostname. Proxmox resource IDs, Docker URLs, the MAC address, the SSH user and every password or API key stay server-side.
-- **Host credentials can be read-only.** Nexus sends only GET requests to Proxmox and Docker, and only `auth.login_ex` and `pool.dataset.query` to TrueNAS, so a Proxmox token with the `PVEAuditor` role, a TrueNAS user with the Read-Only Administrator privilege and a socket proxy that allows only container reads are enough. It does not follow redirects.
+- **What the browser receives.** `/api/config` sends only what the UI displays: host names and keys, service links and icons, and the Wake-on-LAN name and hostname. Proxmox resource IDs, Arcane environment IDs, the MAC address, the SSH user and every password or API key stay server-side.
+- **Host credentials can be read-only.** Nexus sends only GET requests to Proxmox and Arcane, and only `auth.login_ex` and `pool.dataset.query` to TrueNAS, so a Proxmox token with the `PVEAuditor` role, a TrueNAS user with the Read-Only Administrator privilege and an Arcane key with `containers:list` and `system:read` on each environment are enough. It does not follow redirects.
 - **Proxmox and TrueNAS need HTTPS.** Nexus refuses a `PROXMOX_URL` or `TRUENAS_URL` that does not start with `https://`, so the token and key never cross the network in clear text. TrueNAS also revokes an API key that arrives over plain HTTP.
-- **Keep the socket proxy private.** With container reads allowed, the proxy also answers `GET /containers/<id>/json`, which includes each container's environment variables. Do not publish its port. Put it on a Docker network shared only with Nexus.
 - **Wake and shutdown need a token.** Both stay disabled until `NEXUS_API_TOKEN` is set. The browser stores the token in local storage and sends it in a header, so serve Nexus over HTTPS if the token crosses a network you do not trust.
 - **The container does not run as root.** It runs as the image's `node` user (UID 1000).
 - **Third-party requests.** The browser loads fonts from Google Fonts and service icons from jsDelivr, and the Models page loads thumbnails from the model sites' own image hosts (any `https` host a site or Thingport names). Everything else comes from your Nexus server.
@@ -121,7 +120,7 @@ Check these before you run it yourself.
 - Proxmox VE 9 with an API token, for the host cards and the Metrics and Network pages. Earlier versions keep coarser history, so the shortest chart ranges may stay empty. See [Host metrics](#host-metrics).
 - Optional, each one on its own:
   - TrueNAS 25.10 or newer, for pool usage on the TrueNAS card
-  - A read-only Docker socket proxy on each Docker host, for the Containers page
+  - [Arcane](https://getarcane.app) 3.3 with an API key, for the Containers page
   - An SMTP server, for alert emails
   - A [Healthchecks.io](https://healthchecks.io) check, for the dead-man ping
   - Pi-hole v6 (the v5 API is not supported)
@@ -160,17 +159,7 @@ Leave a service out and its panel says it is not configured.
        volumes:
          - ./config:/config:ro
        restart: unless-stopped
-
-     docker-socket-proxy:
-       image: tecnativa/docker-socket-proxy:lts
-       environment:
-         CONTAINERS: 1
-       volumes:
-         - /var/run/docker.sock:/var/run/docker.sock
-       restart: unless-stopped
    ```
-
-   Leave out `docker-socket-proxy` if you don't need the Containers page. See [Host metrics](#host-metrics) for proxies on other hosts.
 
 5. Build and start it:
 
@@ -216,7 +205,7 @@ A shortened example (the full one is in [examples/config.json](examples/config.j
     }
   ],
   "hosts": [
-    { "name": "Docker VM", "key": "docker", "proxmox": "qemu/201", "docker": "http://docker-socket-proxy:2375" }
+    { "name": "Docker VM", "key": "docker", "proxmox": "qemu/201", "arcane": "0" }
   ],
   "overview_services": ["Pi-hole"]
 }
@@ -246,7 +235,7 @@ Each entry in `hosts`:
 | `name` | Label. |
 | `key` | Short ID used in API paths. The keys `docker`, `proxmox` and `truenas` get their own icons; any other key gets a generic server icon. A host keyed `docker` is left out of the Network page's total, on the assumption that it is a VM whose traffic its hypervisor already counts. |
 | `proxmox` | The host's Proxmox resource ID: `node/<node>` for a Proxmox node, `qemu/<vmid>` for a VM or `lxc/<vmid>` for a container. `pvesh get /cluster/resources` lists them in its `id` column. |
-| `docker` | Optional. Base URL of the host's Docker socket proxy, for example `http://docker-socket-proxy:2375`. Adds the host to the Containers page. |
+| `arcane` | Optional. The host's Arcane environment ID (`0` is the manager's own). Adds the host to the Containers page. |
 | `truenas` | Optional. `true` shows the fullest TrueNAS pool as this host's Disk. Needs the `TRUENAS_*` variables. |
 
 ### Environment variables
@@ -276,6 +265,8 @@ For every `*_URL`, give the base URL of the service. Nexus adds the API path its
 | `THINGPORT_TOKEN` | A Thingport API token (Profile → API token) with only the `dashboard` scope. With `THINGPORT_URL`, adds **More sites**: Thingport's trending list for every site Nexus doesn't search directly. |
 | `MYMINIFACTORY_KEY` | MyMiniFactory API key, from [Settings → Developer](https://www.myminifactory.com/settings/developer/application). Adds MyMiniFactory. |
 | `CULTS3D_USER`, `CULTS3D_KEY` | Your Cults3D nickname and an API key from [cults3d.com/en/api/keys](https://cults3d.com/en/api/keys). Adds Cults3D. |
+| `ARCANE_URL` | Arcane URL, for example `http://arcane.home:3552` |
+| `ARCANE_API_KEY` | Arcane API key with `containers:list` and `system:read` on each environment |
 | `PROXMOX_URL` | Proxmox VE URL, for example `https://192.0.2.5:8006`. Must start with `https://`. |
 | `PROXMOX_TOKEN_ID` | Proxmox API token ID, as `user@realm!name` |
 | `PROXMOX_TOKEN_SECRET` | Proxmox API token secret |
@@ -315,6 +306,9 @@ RADARR_URL=http://192.168.1.20:7878
 HOMEPAGE_VAR_RADARR_KEY=your-radarr-api-key
 PROWLARR_URL=http://192.168.1.20:9696
 HOMEPAGE_VAR_PROWLARR_KEY=your-prowlarr-api-key
+
+ARCANE_URL=http://arcane.home:3552
+ARCANE_API_KEY=your-arcane-api-key
 
 PROXMOX_URL=https://192.0.2.5:8006
 PROXMOX_TOKEN_ID=nexus@pve!dashboard
@@ -356,9 +350,9 @@ Proxmox serves a self-signed certificate by default. Copy `/etc/pve/pve-root-ca.
 
 Nexus reads pool usage over the TrueNAS JSON-RPC API (`wss://<host>/api/current`). Create a non-root user, give it the Read-Only Administrator privilege, and create an API key for it under **Credentials > Users > View API Keys**. Set `TRUENAS_URL`, `TRUENAS_API_USER` and `TRUENAS_API_KEY`, then add `"truenas": true` to the TrueNAS host in `config.json`.
 
-### Docker
+### Arcane
 
-Run a [Docker socket proxy](https://github.com/Tecnativa/docker-socket-proxy) on each Docker host with only `CONTAINERS=1` set, and give the host a `docker` URL in `config.json`. Nexus requests `/containers/json` and `/containers/<id>/stats`. On the host that runs Nexus, the proxy in the [Quick start](#quick-start) compose file is reachable as `http://docker-socket-proxy:2375`. A proxy on another host must publish port 2375 to the Nexus host only, for example with a firewall rule, because it exposes container environment variables.
+Nexus lists containers through [Arcane](https://getarcane.app)'s API, one call per environment, with CPU and memory from Arcane's own sample. Create an API key with `containers:list` and `system:read` on each environment, set `ARCANE_URL` (for example `http://arcane.home:3552`) and `ARCANE_API_KEY`, and give each host its environment ID as `arcane` in `config.json`.
 
 ## Alerts
 
@@ -395,7 +389,7 @@ Nexus can wake one machine and, if it runs Windows, shut it down. The controls a
        restart: unless-stopped
    ```
 
-   Nexus then listens on port 3000 of the host itself (or on `PORT`). It also leaves the Compose network, so it can't reach the socket proxy by name. Publish the proxy with `ports: ["127.0.0.1:2375:2375"]` and change the host's `docker` URL to `http://127.0.0.1:2375`.
+   Nexus then listens on port 3000 of the host itself (or on `PORT`).
 
 The first time you press Wake or Shut down, the browser asks for the token and keeps it in local storage. It is sent in the `X-Nexus-Token` header.
 
@@ -433,7 +427,7 @@ Nexus looks up the machine's current IPv4 address in Pi-hole by its MAC address,
 
 ## Troubleshooting
 
-Set `LOG_LEVEL=debug` in `.env`, restart, and follow the log with `docker compose logs -f nexus`. At debug level Nexus also logs each host's errors and every failed container stats request.
+Set `LOG_LEVEL=debug` in `.env`, restart, and follow the log with `docker compose logs -f nexus`. At debug level Nexus also logs each host's errors.
 
 <details>
 <summary><strong>A host card shows an error</strong></summary>
@@ -445,13 +439,7 @@ The card shows what Proxmox answered. A `401` means `PROXMOX_TOKEN_ID` or `PROXM
 <details>
 <summary><strong>The Containers page is empty</strong></summary>
 
-Only hosts with a `docker` URL in `config.json` appear. Test the proxy from the Nexus container:
-
-```bash
-docker compose exec nexus wget -qO- http://docker-socket-proxy:2375/containers/json
-```
-
-A `403` means the proxy lacks `CONTAINERS=1`. No answer means Nexus and the proxy do not share a network.
+Only hosts with an `arcane` environment in `config.json` appear. A `401` means `ARCANE_API_KEY` is wrong, and a `403` means the key lacks `containers:list` on that environment. Nexus does not follow redirects, so `ARCANE_URL` must be the final URL.
 
 </details>
 
@@ -590,7 +578,7 @@ nexus/
 │   ├── hosts.ts            # Host, history and container endpoints
 │   ├── proxmox.ts          # Proxmox VE API: host metrics and RRD history
 │   ├── truenas.ts          # TrueNAS JSON-RPC session and pool usage
-│   ├── docker.ts           # Docker Engine API: containers and stats
+│   ├── arcane.ts           # Arcane API: containers per environment
 │   ├── alerts.ts           # Two-failure alert rule and SMTP mailer
 │   ├── fixtures/           # Recorded upstream responses for the tests
 │   ├── pihole-proxy.ts     # Pi-hole v6 login and stats
@@ -599,7 +587,7 @@ nexus/
 │   ├── wol.ts              # Magic packet, Pi-hole status, SSH shutdown
 │   ├── status.ts           # Service checks, history and Healthchecks.io ping
 │   ├── status.test.ts      # Tests for the up/down rule and the Healthchecks.io gate
-│   ├── hosts.test.ts       # Proxmox and Docker parsing against fixtures, host endpoints
+│   ├── hosts.test.ts       # Proxmox and Arcane parsing against fixtures, host endpoints
 │   ├── truenas.test.ts     # TrueNAS login and pool usage against a fake WebSocket server
 │   ├── alerts.test.ts      # The two-failure alert rule
 │   ├── secrets.test.ts     # <NAME>_FILE loading

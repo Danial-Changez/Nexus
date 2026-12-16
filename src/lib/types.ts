@@ -2,7 +2,7 @@
 
 export const SVC_ICON = 'https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/svg'
 
-// Metric sources (Proxmox resource, Docker URL) stay server-side
+// Metric sources (Proxmox resource, Arcane environment) stay server-side
 export interface Host {
   key: string
   name: string
@@ -37,7 +37,7 @@ export interface HostData extends Partial<HostMetrics> {
   stale?: boolean         // latest fetch failed; values are from updatedAt
 }
 
-/** One container of /api/containers (see server/docker.ts). */
+/** One container of /api/containers (see server/arcane.ts). */
 export interface Container {
   id: string
   name: string

@@ -105,7 +105,7 @@
   <div class="empty-state">
     <span class="empty-icon"><Icon name="box" size="48px" /></span>
     <p>No containers reported</p>
-    <span class="empty-hint">Give a host a <code>docker</code> URL in config.json to list its containers here.</span>
+    <span class="empty-hint">Give a host an <code>arcane</code> environment in config.json to list its containers here.</span>
   </div>
 {:else if filtered.length === 0}
   <div class="empty-state">

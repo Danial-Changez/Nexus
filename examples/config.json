@@ -20,7 +20,7 @@
     }
   ],
   "hosts": [
-    { "name": "Docker VM", "key": "docker",  "proxmox": "qemu/201", "docker": "http://docker-socket-proxy:2375" },
+    { "name": "Docker VM", "key": "docker",  "proxmox": "qemu/201", "arcane": "0" },
     { "name": "Proxmox",   "key": "proxmox", "proxmox": "node/pve" },
     { "name": "TrueNAS",   "key": "truenas", "proxmox": "qemu/200", "truenas": true }
   ],

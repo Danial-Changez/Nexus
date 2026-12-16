@@ -6,27 +6,28 @@ import { after, test } from 'node:test'
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'))
 const resources = fixture('proxmox-cluster-resources.json')
 const rrd = fixture('proxmox-node-rrddata.json')
-const dockerList = fixture('docker-containers.json')
-const dockerStats = fixture('docker-container-stats.json')
+const arcaneList = fixture('arcane-containers.json')
 
 process.env.PROXMOX_URL = 'https://pve.test'
 process.env.PROXMOX_TOKEN_ID = 'nexus@pve!test'
 process.env.PROXMOX_TOKEN_SECRET = 'not-a-secret'
-const exited = { ...dockerList[1], Id: 'e'.repeat(64), Names: ['/old-job'], State: 'exited' }
-const requests: { url: string; auth?: string; redirect?: string }[] = []
+process.env.ARCANE_URL = 'http://arcane.test'
+process.env.ARCANE_API_KEY = 'arc-key'
+const requests: { url: string; auth?: string; key?: string; redirect?: string }[] = []
 const realFetch = globalThis.fetch
 globalThis.fetch = (async (url: string, init?: RequestInit) => {
-  requests.push({ url, auth: new Headers(init?.headers).get('authorization') ?? undefined, redirect: init?.redirect })
+  const headers = new Headers(init?.headers)
+  requests.push({ url, auth: headers.get('authorization') ?? undefined, key: headers.get('x-api-key') ?? undefined,
+                  redirect: init?.redirect })
   if (url === 'https://pve.test/api2/json/cluster/resources') return Response.json({ data: resources })
   if (url.endsWith('/rrddata?timeframe=day&cf=AVERAGE')) return Response.json({ data: rrd })
-  if (url === 'http://docker.test/containers/json?all=1') return Response.json([...dockerList, exited])
-  if (url.startsWith('http://docker.test/containers/')) return Response.json(dockerStats)
+  if (url === 'http://arcane.test/api/agents/0/containers?sort=cpuUsage&limit=-1') return Response.json(arcaneList)
   return new Response('{}', { status: 404 })
 }) as typeof fetch
 after(() => { globalThis.fetch = realFetch })
 
 const { hostMetrics, parseRrd, pve, rrdPath } = await import('./proxmox.ts')
-const { cpuPercent, memUsage, toContainer } = await import('./docker.ts')
+const { toContainer } = await import('./arcane.ts')
 const { largestPool } = await import('./truenas.ts')
 const { initHosts, hostsMiddleware } = await import('./hosts.ts')
 
@@ -66,26 +67,24 @@ test('RRD rows become per-minute series, skipping a row Proxmox has not filled y
   assert.equal(rrdPath(byId('qemu/201')), '/nodes/pve/qemu/201/rrddata?timeframe=day&cf=AVERAGE')
 })
 
-test('a container reads its name, image, state, CPU and memory from the Engine API', () => {
-  assert.deepEqual(toContainer(dockerList[0], dockerStats), {
-    id: dockerList[0].Id,
+test('a container reads its name, image, state, CPU and memory from the Arcane list sample', () => {
+  const [web, old] = arcaneList.data
+  assert.deepEqual(toContainer(web), {
+    id: web.id,
     name: 'web',
     image: 'example/web:latest',
     running: true,
-    cpu: 0,
+    cpu: 12.5,
     mem: 47812608,
   })
-  const old = toContainer(exited, null)
-  assert.deepEqual([old.name, old.running, old.cpu, old.mem], ['old-job', false, null, null])
-})
-
-test('container CPU is the share of host CPU time across online CPUs, as docker stats shows it', () => {
-  const sample = (total: number, system: number) =>
-    ({ cpu_usage: { total_usage: total }, system_cpu_usage: system, online_cpus: 6 })
-  assert.equal(cpuPercent({ cpu_stats: sample(3e9, 12e9), precpu_stats: sample(1e9, 6e9) }), 200)
-  assert.equal(cpuPercent({ cpu_stats: sample(3e9, 12e9), precpu_stats: {} }), null, 'no previous sample, no rate')
-  assert.equal(memUsage({ memory_stats: { usage: 1000, stats: { total_inactive_file: 300 } } }), 700, 'cgroup v1')
-  assert.equal(memUsage({ memory_stats: { usage: 1000, stats: { inactive_file: 200 } } }), 800, 'cgroup v2')
+  assert.deepEqual(toContainer({ ...old, names: null }), {
+    id: old.id,
+    name: old.id.slice(0, 12),
+    image: 'example/job:latest',
+    running: false,
+    cpu: null,
+    mem: null,
+  }, 'a stopped container has no sample')
 })
 
 test('TrueNAS disk is the pool root dataset holding the most data', () => {
@@ -111,7 +110,7 @@ async function get(url: string): Promise<any> {
 test('the host endpoints answer per configured host, with an error for a host they cannot read', async () => {
   initHosts([
     { key: 'proxmox', name: 'Proxmox', proxmox: 'node/pve' },
-    { key: 'docker', name: 'Docker VM', proxmox: 'qemu/201', docker: 'http://docker.test' },
+    { key: 'docker', name: 'Docker VM', proxmox: 'qemu/201', arcane: '0' },
     { key: 'truenas', name: 'TrueNAS', proxmox: 'qemu/200', truenas: true },
     { key: 'gone', name: 'Gone', proxmox: 'qemu/999' },
   ])
@@ -130,11 +129,12 @@ test('the host endpoints answer per configured host, with an error for a host th
   assert.ok(requests.some(r => r.url.endsWith('/api2/json/nodes/pve/qemu/201/rrddata?timeframe=day&cf=AVERAGE')))
 
   const containers = await get('/api/containers')
-  assert.deepEqual(Object.keys(containers), ['docker'], 'only hosts with a docker URL')
+  assert.deepEqual(Object.keys(containers), ['docker'], 'only hosts with an Arcane environment')
   assert.deepEqual(containers.docker.map((c: { name: string; running: boolean }) => [c.name, c.running]),
-                   [['web', true], ['worker', true], ['old-job', false]])
-  const statsCalls = requests.filter(r => r.url.includes('/stats?stream=false')).map(r => r.url)
-  assert.equal(statsCalls.length, 2, 'stats only for running containers')
+                   [['web', true], ['old-job', false]])
+  const arcaneCalls = requests.filter(r => r.url.startsWith('http://arcane.test'))
+  assert.equal(arcaneCalls.length, 1, 'one list call per environment, no per-container stats call')
+  assert.equal(arcaneCalls[0].key, 'arc-key')
   assert.deepEqual([...new Set(requests.map(r => r.redirect))], ['error'], 'no upstream redirect is followed')
 })
 
