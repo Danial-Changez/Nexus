@@ -25,7 +25,7 @@ You configure Nexus with one JSON file and a few environment variables. There is
 - [Updating](#updating)
 - [Configuration](#configuration)
 - [Host metrics](#host-metrics)
-- [Alerts and heartbeats](#alerts-and-heartbeats)
+- [Alerts](#alerts)
 - [Wake-on-LAN and shutdown](#wake-on-lan-and-shutdown)
 - [Troubleshooting](#troubleshooting)
 - [FAQ](#faq)
@@ -39,8 +39,7 @@ You configure Nexus with one JSON file and a few environment variables. There is
 - **Overview.** One status line names whatever is down and for how long. Below it are cards for each host (CPU, memory, disk, uptime, CPU and network sparklines) and the services you choose.
 - **Host metrics.** CPU history per host from Proxmox, over 1 h, 6 h, 12 h or 24 h.
 - **Service checks.** The server requests every service URL every 30 seconds. A 5xx response or no answer within 5 seconds counts as down. Each service shows its last 30 checks and a latency sparkline.
-- **Alerts.** With SMTP set up, Nexus emails you when a service fails two checks in a row or a job misses its heartbeat, and once more when it recovers.
-- **Job heartbeats.** Scheduled jobs such as backups call `/api/heartbeat/<job>` when they finish. A job that misses its window shows on the Overview and Services pages.
+- **Alerts.** With SMTP set up, Nexus emails you when a service fails two checks in a row, and once more when it recovers.
 - **Dead-man ping.** With `HC_PING_URL` set, Nexus pings [Healthchecks.io](https://healthchecks.io) every 5 minutes while its checks run, so you hear about it when Nexus itself stops.
 - **Containers.** Docker containers from each host's Docker Engine API, through a read-only socket proxy, grouped by host, with CPU and memory. Search by name, image or host, and sort by CPU or memory.
 - **Network.** Receive and transmit history per host from Proxmox, from 10 minutes to 24 hours, and Pi-hole v6 query stats.
@@ -79,7 +78,6 @@ The browser uses these endpoints:
 | GET | `/api/hosts` | CPU, memory, disk, uptime and network totals per host, or an `error` per host |
 | GET | `/api/hosts/history` | The last day of CPU and network rates per host, from Proxmox |
 | GET | `/api/containers` | Containers with CPU and memory, for each host with a `docker` URL |
-| GET | `/api/heartbeats` | Each heartbeat job, its last beat and whether it is late |
 | GET | `/api/pihole/stats` | Pi-hole summary stats |
 | GET | `/api/media/stats` | Stats for each media service, or an `error` for each one that failed or is not configured |
 | GET | `/api/video-dl` | Video downloader status |
@@ -87,7 +85,6 @@ The browser uses these endpoints:
 | GET | `/api/wol/status` | `{ "name": ..., "online": ... }` |
 | POST | `/api/wol/wake` | Sends the magic packet. Needs `X-Nexus-Token`. |
 | POST | `/api/wol/shutdown` | Runs the SSH shutdown. Needs `X-Nexus-Token`. |
-| GET, POST | `/api/heartbeat/<job>` | Records a heartbeat for a job in `config.json`. Needs `X-Nexus-Token` set to the heartbeat token. |
 
 The `/api/wol/*` endpoints exist only when `config.json` has a valid `wol` block.
 
@@ -100,7 +97,6 @@ The `/api/wol/*` endpoints exist only when `config.json` has a valid `wol` block
 - **Proxmox and TrueNAS need HTTPS.** Nexus refuses a `PROXMOX_URL` or `TRUENAS_URL` that does not start with `https://`, so the token and key never cross the network in clear text. TrueNAS also revokes an API key that arrives over plain HTTP.
 - **Keep the socket proxy private.** With container reads allowed, the proxy also answers `GET /containers/<id>/json`, which includes each container's environment variables. Do not publish its port. Put it on a Docker network shared only with Nexus.
 - **Wake and shutdown need a token.** Both stay disabled until `NEXUS_API_TOKEN` is set. The browser stores the token in local storage and sends it in a header, so serve Nexus over HTTPS if the token crosses a network you do not trust.
-- **Heartbeats have their own token.** `/api/heartbeat/<job>` accepts only `NEXUS_HEARTBEAT_TOKEN`, never `NEXUS_API_TOKEN`, so a backup script's token can't wake or shut down your PC. Heartbeats answer `503` until it is set.
 - **The container does not run as root.** It runs as the image's `node` user (UID 1000).
 - **Third-party requests.** The browser loads fonts from Google Fonts and service icons from jsDelivr, and the Models page loads thumbnails from the model sites' own image hosts (any `https` host a site or Thingport names). Everything else comes from your Nexus server.
 - **Model searches reach outside sites.** While the Models page is open, the server queries Printables and MakerWorld (`api.bambulab.com`) without any account, MyMiniFactory and Cults3D with your keys, and your Thingport instance with its read-only token. Keys and tokens stay on the server. Any client that can reach Nexus can trigger these queries, so they are bounded: each distinct upstream request is cached for 10 minutes (a failed one for 1 minute; a request refused by a cap is never cached), and each site has a request cap: 30 a minute for Printables, MakerWorld and MyMiniFactory, 10 a minute and 300 a day for Cults3D (under its small quota), and 60 a minute shared by all of Thingport's lists (18 per uncached first page). The Cults3D daily cap protects your account, which means a client on your network can use it up and pause Cults3D for everyone until midnight UTC. Upstream text is coerced to plain strings and numbers, and only `https` links and thumbnails reach the browser.
@@ -115,7 +111,7 @@ Check these before you run it yourself.
 - **One Wake-on-LAN machine.** Shutdown only works on Windows with OpenSSH Server.
 - **Fixed integrations.** Adding a service means writing a server module and a Svelte component.
 - **Thingiverse only through Thingport.** Thingiverse's API sits behind a Cloudflare check that turns away Node's `fetch`, even with an app token, so Nexus can't search it. Thingport gets past it, so with `THINGPORT_TOKEN` set Thingiverse appears under More sites (trending only).
-- **Short history.** The server keeps the last 30 checks per service (15 minutes) in memory and loses them on restart. Heartbeat times are in memory too, so after a restart each job gets its full interval plus grace before it counts as late. Alert state is lost too: a restart during an outage sends a second down email. Host charts show the last day of Proxmox's own history.
+- **Short history.** The server keeps the last 30 checks per service (15 minutes) in memory and loses them on restart. Alert state is lost too: a restart during an outage sends a second down email. Host charts show the last day of Proxmox's own history.
 - **Dark theme and English only.**
 - **No published image.** You build the Docker image from this repository.
 
@@ -222,10 +218,7 @@ A shortened example (the full one is in [examples/config.json](examples/config.j
   "hosts": [
     { "name": "Docker VM", "key": "docker", "proxmox": "qemu/201", "docker": "http://docker-socket-proxy:2375" }
   ],
-  "overview_services": ["Pi-hole"],
-  "heartbeats": [
-    { "job": "nightly-backup", "name": "Nightly backup", "interval": 86400, "grace": 3600 }
-  ]
+  "overview_services": ["Pi-hole"]
 }
 ```
 
@@ -234,7 +227,6 @@ A shortened example (the full one is in [examples/config.json](examples/config.j
 | `services` | Groups of links shown on the Services page. Each group has a `section` heading and a list of `items`. |
 | `hosts` | Hosts to monitor. |
 | `overview_services` | Service names to show on the Overview page. Omit it, or leave it empty, to show all services. |
-| `heartbeats` | Optional. Scheduled jobs that report in. See [Heartbeats](#heartbeats). |
 | `wol` | Optional. One machine to wake and shut down. See [Wake-on-LAN and shutdown](#wake-on-lan-and-shutdown). |
 
 Each item in a `services` group:
@@ -296,7 +288,6 @@ For every `*_URL`, give the base URL of the service. Nexus adds the API path its
 | `ALERT_FROM`, `ALERT_TO` | Sender and recipient of alert emails. Alerts stay off unless these and `SMTP_HOST` are set. |
 | `HC_PING_URL` | Healthchecks.io ping URL. Unset, the ping is off. |
 | `NEXUS_API_TOKEN` | Required for wake and shutdown. Unset, both answer `503` and stay disabled. |
-| `NEXUS_HEARTBEAT_TOKEN` | Required for heartbeats, and accepted only there. Unset, every beat answers `503`. |
 | `CONFIG_PATH` | Config file path (default `/config/config.json`) |
 | `PORT` | Server port (default `3000`) |
 | `LOG_LEVEL` | `debug`, `info`, `warn` or `error` (default `info`) |
@@ -340,7 +331,6 @@ ALERT_TO=you@example.com
 
 HC_PING_URL=https://hc-ping.com/your-check-uuid
 NEXUS_API_TOKEN=change-me
-NEXUS_HEARTBEAT_TOKEN=change-me-too
 ```
 
 ## Host metrics
@@ -367,36 +357,9 @@ Nexus reads pool usage over the TrueNAS JSON-RPC API (`wss://<host>/api/current`
 
 Run a [Docker socket proxy](https://github.com/Tecnativa/docker-socket-proxy) on each Docker host with only `CONTAINERS=1` set, and give the host a `docker` URL in `config.json`. Nexus requests `/containers/json` and `/containers/<id>/stats`. On the host that runs Nexus, the proxy in the [Quick start](#quick-start) compose file is reachable as `http://docker-socket-proxy:2375`. A proxy on another host must publish port 2375 to the Nexus host only, for example with a firewall rule, because it exposes container environment variables.
 
-## Alerts and heartbeats
+## Alerts
 
-### Alerts
-
-Set `SMTP_HOST`, `ALERT_FROM` and `ALERT_TO` (and `SMTP_USER` and `SMTP_PASS` if your server needs a login). Nexus then emails `ALERT_TO` when a service fails two checks in a row, about a minute, or a heartbeat has been late for two checks. When the service or job recovers, it sends one more email. Without these variables alerts are off, and the log says so once at startup.
-
-### Heartbeats
-
-List each job under `heartbeats` in `config.json`:
-
-```json
-"heartbeats": [
-  { "job": "nightly-backup", "name": "Nightly backup", "interval": 86400, "grace": 3600 }
-]
-```
-
-| Field | Description |
-|---|---|
-| `job` | ID used in the URL: letters, digits, `_`, `.` and `-` |
-| `name` | Label. Defaults to `job`. |
-| `interval` | Seconds between runs |
-| `grace` | Optional. Extra seconds before a missed run counts. Default `0`. |
-
-Set `NEXUS_HEARTBEAT_TOKEN` to a long random string, separate from `NEXUS_API_TOKEN`. At the end of each run, the job calls Nexus with it:
-
-```bash
-curl -fsS -X POST -H "X-Nexus-Token: $NEXUS_HEARTBEAT_TOKEN" https://nexus.example.com/api/heartbeat/nightly-backup
-```
-
-A job is late once `interval` plus `grace` seconds pass without a heartbeat, counted from its last one or from when Nexus started. Late jobs show in the Overview status line and on the Services page, and alert like a service that is down. The next heartbeat counts as the recovery.
+Set `SMTP_HOST`, `ALERT_FROM` and `ALERT_TO` (and `SMTP_USER` and `SMTP_PASS` if your server needs a login). Nexus then emails `ALERT_TO` when a service fails two checks in a row, about a minute. When the service recovers, it sends one more email. Without these variables alerts are off, and the log says so once at startup.
 
 ### Healthchecks.io
 
@@ -554,14 +517,14 @@ A separate self-hosted service with an HTTP API. Nexus reads `GET /status` and `
 <details>
 <summary><strong>How often does the page refresh?</strong></summary>
 
-Host cards and the Wake-on-LAN status refresh every 10 seconds, and media stats every 15 seconds. Service status, heartbeats, containers and Pi-hole stats refresh every 30 seconds, and host CPU and network history every minute. The video downloader panel refreshes every second while the Media page is open. Polling pauses while the tab is hidden and resumes when you come back.
+Host cards and the Wake-on-LAN status refresh every 10 seconds, and media stats every 15 seconds. Service status, containers and Pi-hole stats refresh every 30 seconds, and host CPU and network history every minute. The video downloader panel refreshes every second while the Media page is open. Polling pauses while the tab is hidden and resumes when you come back.
 
 </details>
 
 <details>
 <summary><strong>Does Nexus store anything?</strong></summary>
 
-No. There is no database, and Nexus writes no files except SSH's `known_hosts` inside the container. Service check history and heartbeat times live in server memory. The browser keeps the wake/shutdown token in local storage.
+No. There is no database, and Nexus writes no files except SSH's `known_hosts` inside the container. Service check history lives in server memory. The browser keeps the wake/shutdown token in local storage.
 
 </details>
 
@@ -625,7 +588,6 @@ nexus/
 │   ├── truenas.ts          # TrueNAS JSON-RPC session and pool usage
 │   ├── docker.ts           # Docker Engine API: containers and stats
 │   ├── alerts.ts           # Two-failure alert rule and SMTP mailer
-│   ├── heartbeat.ts        # Job heartbeats (/api/heartbeat/<job>)
 │   ├── fixtures/           # Recorded upstream responses for the tests
 │   ├── pihole-proxy.ts     # Pi-hole v6 login and stats
 │   ├── media-proxy.ts      # qBittorrent, NZBGet, Sonarr, Radarr, Prowlarr
@@ -636,8 +598,7 @@ nexus/
 │   ├── hosts.test.ts       # Proxmox and Docker parsing against fixtures, host endpoints
 │   ├── truenas.test.ts     # TrueNAS login and pool usage against a fake WebSocket server
 │   ├── alerts.test.ts      # The two-failure alert rule
-│   ├── alerts-smtp.test.ts # Alert mail through a fake SMTP server, from checks and heartbeats
-│   ├── heartbeat.test.ts   # Heartbeat expiry, auth and config checks
+│   ├── alerts-smtp.test.ts # Alert mail through a fake SMTP server, from service checks
 │   ├── models/             # Model search (/api/models/search)
 │   │   ├── index.ts        # Site registry, cache, request caps, merge, endpoint
 │   │   ├── common.ts       # Shared types and upstream-data coercion

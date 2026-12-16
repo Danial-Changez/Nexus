@@ -9,7 +9,6 @@ import { hostsMiddleware, initHosts, type HostConfig } from './hosts.ts'
 import { wolMiddleware, initWol, type WolConfig } from './wol.ts'
 import { videoDlMiddleware } from './video-dl-proxy.ts'
 import { initStatus, statusMiddleware } from './status.ts'
-import { heartbeatMiddleware, initHeartbeats, type HeartbeatJob } from './heartbeat.ts'
 import { modelsMiddleware } from './models/index.ts'
 
 const log = logger('server')
@@ -20,7 +19,6 @@ interface NexusConfig {
   hosts?: HostConfig[]
   services?: { section: string; items: { name: string; icon: string; href: string; desc: string; check?: string }[] }[]
   overview_services?: string[]
-  heartbeats?: HeartbeatJob[]
   wol?: WolConfig
 }
 
@@ -39,7 +37,6 @@ try {
 }
 
 initHosts(config.hosts || [])
-initHeartbeats(config.heartbeats || [])
 const wolEnabled = initWol(config.wol)
 // One check per href, so an href listed in two sections is checked once per run; an item with a check URL wins
 const statusTargets = new Map<string, [url: string, name: string]>()
@@ -74,7 +71,6 @@ app.use(mediaMiddleware)
 app.use(videoDlMiddleware)
 app.use(wolMiddleware)
 app.use(statusMiddleware)
-app.use(heartbeatMiddleware)
 app.use(modelsMiddleware)
 
 // Serve static build

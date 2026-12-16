@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Heartbeat, Host, HostData, ServiceItem, ServiceStatus } from '../types.js'
+  import type { Host, HostData, ServiceItem, ServiceStatus } from '../types.js'
   import { fmtAgo, fmtDuration } from '../utils/format.js'
   import { clock } from '../utils/clock.svelte.js'
 
@@ -8,18 +8,16 @@
     hostData: Map<string, HostData>
     services: ServiceItem[]
     serviceStatus: Map<string, ServiceStatus>
-    heartbeats?: Heartbeat[]
     upstreamProblems?: string[]   // Pi-hole / media APIs returning errors
   }
 
-  let { hosts, hostData, services, serviceStatus, heartbeats = [], upstreamProblems = [] }: Props = $props()
+  let { hosts, hostData, services, serviceStatus, upstreamProblems = [] }: Props = $props()
 
   let downServices = $derived(services.filter(s => serviceStatus.get(s.href)?.status === 'down'))
   let badHosts = $derived(hosts.filter(h => { const d = hostData.get(h.key); return d?.error || d?.stale }))
   let upCount = $derived(services.filter(s => serviceStatus.get(s.href)?.status === 'up').length)
   let checking = $derived(!serviceStatus.size && !hostData.size)
-  let lateJobs = $derived(heartbeats.filter(j => j.late))
-  let problems = $derived(downServices.length + badHosts.length + lateJobs.length + upstreamProblems.length)
+  let problems = $derived(downServices.length + badHosts.length + upstreamProblems.length)
 
   let lastCheck = $derived(Math.max(0, ...[...serviceStatus.values()].map(s => s.history.at(-1)?.at ?? 0)))
 
@@ -28,7 +26,6 @@
     if (!problems) return 'All systems normal'
     if (problems === 1 && downServices.length) return `${downServices[0].name} is down`
     if (problems === 1 && badHosts.length) return `${badHosts[0].name} is not responding`
-    if (problems === 1 && lateJobs.length) return `${lateJobs[0].name} missed its heartbeat`
     if (problems === 1) return `${upstreamProblems[0]} API isn't responding`
     return `${problems} problems`
   })
@@ -45,7 +42,6 @@
     const parts = []
     if (downServices.length) parts.push(`${downServices.map(s => s.name).join(', ')} down`)
     if (badHosts.length) parts.push(`${badHosts.map(h => h.name).join(', ')} not responding`)
-    if (lateJobs.length) parts.push(`${lateJobs.map(j => j.name).join(', ')} missed heartbeats`)
     if (upstreamProblems.length) parts.push(`${upstreamProblems.join(', ')} API errors`)
     return parts.join(' · ')
   })
