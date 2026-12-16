@@ -100,6 +100,7 @@ jobs:
           images: ghcr.io/danial-changez/nexus
           tags: |
             type=raw,value=1.${{ github.run_number }}.${{ github.run_attempt }}
+            type=raw,value=1
           labels: org.opencontainers.image.title=nexus
           annotations: org.opencontainers.image.title=nexus
       - id: push
@@ -120,9 +121,11 @@ jobs:
           TAGS: ${{ steps.meta.outputs.tags }}
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
-          got=$(docker buildx imagetools inspect "$TAGS" | awk '$1 == "Digest:" { print $2; exit }')
-          echo "pushed $DIGEST, registry $got"
-          test "$got" = "$DIGEST"
+          for tag in $TAGS; do
+            got=$(docker buildx imagetools inspect "$tag" | awk '$1 == "Digest:" { print $2; exit }')
+            echo "$tag: pushed $DIGEST, registry $got"
+            test "$got" = "$DIGEST"
+          done
       - name: Ping Healthchecks.io
         env:
           HEALTHCHECKS_URL: ${{ secrets.HEALTHCHECKS_URL_NEXUS }}
