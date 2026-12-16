@@ -40,7 +40,7 @@ You configure Nexus with one JSON file and a few environment variables. There is
 - **Host metrics.** CPU history per host from Proxmox, over 1 h, 6 h, 12 h or 24 h.
 - **Service checks.** The server requests every service URL every 30 seconds. A 5xx response or no answer within 5 seconds counts as down. Each service shows its last 30 checks and a latency sparkline.
 - **Alerts.** With SMTP set up, Nexus emails you when a service fails two checks in a row, and once more when it recovers.
-- **Dead-man ping.** With `HC_PING_URL` set, Nexus pings [Healthchecks.io](https://healthchecks.io) every 5 minutes while its checks run, so you hear about it when Nexus itself stops.
+- **Dead-man ping.** With `HC_PING_KEY` and `HC_PING_SLUG` set, Nexus pings [Healthchecks.io](https://healthchecks.io) every 5 minutes while its checks run, so you hear about it when Nexus itself stops.
 - **Containers.** Docker containers from each host's Docker Engine API, through a read-only socket proxy, grouped by host, with CPU and memory. Search by name, image or host, and sort by CPU or memory.
 - **Network.** Receive and transmit history per host from Proxmox, from 10 minutes to 24 hours, and Pi-hole v6 query stats.
 - **Media.** qBittorrent and NZBGet transfers, Sonarr and Radarr queues and missing counts, Prowlarr indexer totals, and the status of a self-hosted video downloader.
@@ -286,8 +286,10 @@ For every `*_URL`, give the base URL of the service. Nexus adds the API path its
 | `SMTP_SECURE` | `true` for TLS from the start (port 465). Otherwise Nexus upgrades with STARTTLS, and with `SMTP_USER` set it refuses to send if the upgrade fails. |
 | `SMTP_USER`, `SMTP_PASS` | Mail server login. Leave unset for a relay without login. |
 | `ALERT_FROM`, `ALERT_TO` | Sender and recipient of alert emails. Alerts stay off unless these and `SMTP_HOST` are set. |
-| `HC_PING_URL` | Healthchecks.io ping URL. Unset, the ping is off. |
+| `HC_PING_KEY`, `HC_PING_SLUG` | Healthchecks.io project ping key and the check's slug. Nexus pings `https://hc-ping.com/<key>/<slug>`. Unset, the ping is off. |
+| `SSH_KEY_PATH` | Private key for shutdown (default `/config/ssh_key`) |
 | `NEXUS_API_TOKEN` | Required for wake and shutdown. Unset, both answer `503` and stay disabled. |
+| `<NAME>_FILE` | Reads the variable `<NAME>` from this file, for example `PROXMOX_TOKEN_SECRET_FILE=/run/secrets/proxmox_token` with a Compose secret. Works for every variable. |
 | `CONFIG_PATH` | Config file path (default `/config/config.json`) |
 | `PORT` | Server port (default `3000`) |
 | `LOG_LEVEL` | `debug`, `info`, `warn` or `error` (default `info`) |
@@ -329,7 +331,8 @@ SMTP_PASS=change-me
 ALERT_FROM=Nexus <alerts@example.com>
 ALERT_TO=you@example.com
 
-HC_PING_URL=https://hc-ping.com/your-check-uuid
+HC_PING_KEY=your-project-ping-key
+HC_PING_SLUG=nexus
 NEXUS_API_TOKEN=change-me
 ```
 
@@ -363,7 +366,7 @@ Set `SMTP_HOST`, `ALERT_FROM` and `ALERT_TO` (and `SMTP_USER` and `SMTP_PASS` if
 
 ### Healthchecks.io
 
-Alerts can't tell you that Nexus itself stopped. For that, create a check on [Healthchecks.io](https://healthchecks.io) with a 5-minute period and a grace time of at least 5 minutes, so one lost ping is not an alarm, and set `HC_PING_URL` to its ping URL. Nexus pings it every 5 minutes, but only if its service checks finished in the last 5 minutes, so the check fails when Nexus stops, hangs or loses its network.
+Alerts can't tell you that Nexus itself stopped. For that, create a check on [Healthchecks.io](https://healthchecks.io) with a 5-minute period and a grace time of at least 5 minutes, so one lost ping is not an alarm, and set `HC_PING_KEY` to the project's ping key and `HC_PING_SLUG` to the check's slug. Nexus pings it every 5 minutes, but only if its service checks finished in the last 5 minutes, so the check fails when Nexus stops, hangs or loses its network.
 
 ## Wake-on-LAN and shutdown
 
@@ -415,7 +418,7 @@ After a wake, Nexus waits up to 3 minutes for the machine to come online and tel
 Shut down runs `shutdown /s /full /f /t 0` on the machine over SSH. `/f` closes open programs without asking, so unsaved work is lost. The button asks for a second click within 5 seconds before it sends anything.
 
 1. Install and start OpenSSH Server on the Windows machine.
-2. Create a key pair without a passphrase in `config/`. Nexus always reads the private key from `/config/ssh_key`, and the container runs as UID 1000, so that user must be able to read it:
+2. Create a key pair without a passphrase in `config/`. Nexus reads the private key from `/config/ssh_key` (or `SSH_KEY_PATH`), and the container runs as UID 1000, so that user must be able to read it:
 
    ```bash
    ssh-keygen -t ed25519 -N "" -C nexus -f config/ssh_key
@@ -423,7 +426,7 @@ Shut down runs `shutdown /s /full /f /t 0` on the machine over SSH. `/f` closes 
    sudo chown 1000:1000 config/ssh_key
    ```
 
-3. Add the contents of `config/ssh_key.pub` to the account's `C:\Users\<user>\.ssh\authorized_keys`. For an administrator account, Windows OpenSSH reads `C:\ProgramData\ssh\administrators_authorized_keys` instead.
+3. Add the contents of `config/ssh_key.pub` to the account's `C:\Users\<user>\.ssh\authorized_keys`. For an administrator account, Windows OpenSSH reads `C:\ProgramData\ssh\administrators_authorized_keys` instead. Prefix the line with `command="shutdown /s /full /f /t 0",restrict ` so the key can run nothing else.
 4. Set `ssh_user` in the `wol` block and restart Nexus.
 
 Nexus looks up the machine's current IPv4 address in Pi-hole by its MAC address, not by hostname, because any device on the LAN can claim a hostname. It accepts the machine's SSH host key the first time it connects (`StrictHostKeyChecking=accept-new`) and stores it inside the container, so a recreated container trusts the first key it sees again.
@@ -563,7 +566,7 @@ npm run build
 CONFIG_PATH=./config.json npm run start
 ```
 
-Shutdown outside Docker also needs the `ssh` client on your `PATH` and the key at `/config/ssh_key`. That path is fixed.
+Shutdown outside Docker also needs the `ssh` client on your `PATH` and the key at `/config/ssh_key`, or at `SSH_KEY_PATH`.
 
 ### Scripts
 
@@ -583,6 +586,7 @@ Shutdown outside Docker also needs the `ssh` client on your `PATH` and the key a
 nexus/
 ├── server/                 # Express API server (TypeScript, run by Node directly)
 │   ├── index.ts            # Entry point: loads config, mounts middleware
+│   ├── secrets.ts          # Reads <NAME>_FILE secrets into <NAME> before anything else
 │   ├── hosts.ts            # Host, history and container endpoints
 │   ├── proxmox.ts          # Proxmox VE API: host metrics and RRD history
 │   ├── truenas.ts          # TrueNAS JSON-RPC session and pool usage
@@ -598,6 +602,7 @@ nexus/
 │   ├── hosts.test.ts       # Proxmox and Docker parsing against fixtures, host endpoints
 │   ├── truenas.test.ts     # TrueNAS login and pool usage against a fake WebSocket server
 │   ├── alerts.test.ts      # The two-failure alert rule
+│   ├── secrets.test.ts     # <NAME>_FILE loading
 │   ├── alerts-smtp.test.ts # Alert mail through a fake SMTP server, from service checks
 │   ├── models/             # Model search (/api/models/search)
 │   │   ├── index.ts        # Site registry, cache, request caps, merge, endpoint

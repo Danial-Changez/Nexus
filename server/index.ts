@@ -1,3 +1,4 @@
+import './secrets.ts'
 import express from 'express'
 import { readFileSync } from 'fs'
 import { dirname, resolve } from 'path'

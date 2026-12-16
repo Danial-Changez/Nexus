@@ -75,9 +75,9 @@ export function initStatus(targets: Target[]): void {
   loop()
   setInterval(loop, INTERVAL_MS).unref()
   if (targets.length) log.info(`Checking ${targets.length} services every ${INTERVAL_MS / 1000}s`)
-  const hcUrl = process.env.HC_PING_URL
-  if (!hcUrl) return
-  if (!/^https?:\/\//.test(hcUrl)) return log.warn('Healthchecks.io ping is off: HC_PING_URL is not an http(s) URL')
+  const { HC_PING_KEY, HC_PING_SLUG } = process.env
+  if (!HC_PING_KEY || !HC_PING_SLUG) return
+  const hcUrl = `https://hc-ping.com/${encodeURIComponent(HC_PING_KEY)}/${encodeURIComponent(HC_PING_SLUG)}`
   setInterval(() => {
     pingHealthchecks(hcUrl)
       .then(sent => sent || log.warn('Skipped the Healthchecks.io ping: the check loop has not finished in 5 minutes'))

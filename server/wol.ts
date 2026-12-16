@@ -12,7 +12,7 @@ import { cached, hasToken, sendJson } from './http.ts'
 import { piholeRequest } from './pihole-proxy.ts'
 import { logger } from './log.ts'
 
-const SSH_KEY = '/config/ssh_key'
+const SSH_KEY = process.env.SSH_KEY_PATH || '/config/ssh_key'
 
 const log = logger('wol')
 
