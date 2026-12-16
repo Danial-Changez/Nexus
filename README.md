@@ -39,9 +39,10 @@ You configure Nexus with one JSON file and a few environment variables. There is
 - **Overview.** One status line names whatever is down and for how long. Below it are cards for each host (CPU, memory, disk, uptime, CPU and network sparklines) and the services you choose.
 - **Host metrics.** CPU history per host from Proxmox, over 1 h, 6 h, 12 h or 24 h.
 - **Service checks.** The server requests every service URL every 30 seconds. A 5xx response or no answer within 5 seconds counts as down. Each service shows its last 30 checks and a latency sparkline.
-- **Alerts.** With SMTP set up, Nexus emails you when a service fails two checks in a row, and once more when it recovers.
+- **Alerts.** With SMTP set up, Nexus emails you when a service fails two checks in a row or an Arcane Git Sync fails twice, and once more when it recovers.
 - **Dead-man ping.** With `HC_PING_KEY` and `HC_PING_SLUG` set, Nexus pings [Healthchecks.io](https://healthchecks.io) every 5 minutes while its checks run, so you hear about it when Nexus itself stops.
-- **Containers.** Docker containers from each host's [Arcane](https://getarcane.app) environment, with a list-only API key, grouped by host, with CPU and memory. Search by name, image or host, and sort by CPU or memory.
+- **Containers.** Docker containers from each host's [Arcane](https://getarcane.app) environment, with a list-only API key, grouped by host, with CPU and memory. Search by name, image or host, and sort by CPU or memory. Each host shows how many of its images Arcane found updates for.
+- **Git Syncs.** Each Arcane environment's Git Syncs and their last result, on the Services page and in the Overview status line.
 - **Network.** Receive and transmit history per host from Proxmox, from 10 minutes to 24 hours, and Pi-hole v6 query stats.
 - **Media.** qBittorrent and NZBGet transfers, Sonarr and Radarr queues and missing counts, Prowlarr indexer totals, and the status of a self-hosted video downloader.
 - **Models.** One grid of 3D-printable models from Printables and MakerWorld, plus MyMiniFactory and Cults3D when their keys are set: what's trending, or a keyword search, filtered by category, site and free-only and sorted by trending, popular, newest, best match, most liked or most downloaded. With a [Thingport](https://github.com/TautvydasDerzinskas/Thingport) token, the first page of Trending also lists what's trending on every other site Thingport supports, Thingiverse included. Each card links to the model, and with `THINGPORT_URL` set, an Import button sends it to Thingport.
@@ -78,6 +79,8 @@ The browser uses these endpoints:
 | GET | `/api/hosts` | CPU, memory, disk, uptime and network totals per host, or an `error` per host |
 | GET | `/api/hosts/history` | The last day of CPU and network rates per host, from Proxmox |
 | GET | `/api/containers` | Containers with CPU and memory, for each host with an `arcane` environment |
+| GET | `/api/updates` | Arcane's count of images with updates, per host with an `arcane` environment |
+| GET | `/api/syncs` | Every Git Sync of those environments, its last status, time and error |
 | GET | `/api/pihole/stats` | Pi-hole summary stats |
 | GET | `/api/media/stats` | Stats for each media service, or an `error` for each one that failed or is not configured |
 | GET | `/api/video-dl` | Video downloader status |
@@ -93,7 +96,7 @@ The `/api/wol/*` endpoints exist only when `config.json` has a valid `wol` block
 - **There is no login.** Anyone who can reach Nexus can see your hosts, containers, download queues and Pi-hole stats. Keep it on your LAN or VPN. If it must be reachable from elsewhere, put it behind a reverse proxy that requires authentication and serves HTTPS.
 - **Bind to localhost if only a local reverse proxy should reach Nexus.** Publish the port as `"127.0.0.1:3000:3000"` instead of `"3000:3000"`. With `network_mode: host` this does not apply: Nexus listens on all interfaces, so use a firewall.
 - **What the browser receives.** `/api/config` sends only what the UI displays: host names and keys, service links and icons, and the Wake-on-LAN name and hostname. Proxmox resource IDs, Arcane environment IDs, the MAC address, the SSH user and every password or API key stay server-side.
-- **Host credentials can be read-only.** Nexus sends only GET requests to Proxmox and Arcane, and only `auth.login_ex` and `pool.dataset.query` to TrueNAS, so a Proxmox token with the `PVEAuditor` role, a TrueNAS user with the Read-Only Administrator privilege and an Arcane key with `containers:list` and `system:read` on each environment are enough. It does not follow redirects.
+- **Host credentials can be read-only.** Nexus sends only GET requests to Proxmox and Arcane, and only `auth.login_ex` and `pool.dataset.query` to TrueNAS, so a Proxmox token with the `PVEAuditor` role, a TrueNAS user with the Read-Only Administrator privilege and an Arcane key with `containers:list`, `system:read`, `gitops:list` and `image-updates:list` on each environment are enough. It does not follow redirects.
 - **Proxmox and TrueNAS need HTTPS.** Nexus refuses a `PROXMOX_URL` or `TRUENAS_URL` that does not start with `https://`, so the token and key never cross the network in clear text. TrueNAS also revokes an API key that arrives over plain HTTP.
 - **Wake and shutdown need a token.** Both stay disabled until `NEXUS_API_TOKEN` is set. The browser stores the token in local storage and sends it in a header, so serve Nexus over HTTPS if the token crosses a network you do not trust.
 - **The container does not run as root.** It runs as the image's `node` user (UID 1000).
@@ -266,7 +269,7 @@ For every `*_URL`, give the base URL of the service. Nexus adds the API path its
 | `MYMINIFACTORY_KEY` | MyMiniFactory API key, from [Settings → Developer](https://www.myminifactory.com/settings/developer/application). Adds MyMiniFactory. |
 | `CULTS3D_USER`, `CULTS3D_KEY` | Your Cults3D nickname and an API key from [cults3d.com/en/api/keys](https://cults3d.com/en/api/keys). Adds Cults3D. |
 | `ARCANE_URL` | Arcane URL, for example `http://arcane.home:3552` |
-| `ARCANE_API_KEY` | Arcane API key with `containers:list` and `system:read` on each environment |
+| `ARCANE_API_KEY` | Arcane API key with `containers:list`, `system:read`, `gitops:list` and `image-updates:list` on each environment |
 | `PROXMOX_URL` | Proxmox VE URL, for example `https://192.0.2.5:8006`. Must start with `https://`. |
 | `PROXMOX_TOKEN_ID` | Proxmox API token ID, as `user@realm!name` |
 | `PROXMOX_TOKEN_SECRET` | Proxmox API token secret |
@@ -352,11 +355,11 @@ Nexus reads pool usage over the TrueNAS JSON-RPC API (`wss://<host>/api/current`
 
 ### Arcane
 
-Nexus lists containers through [Arcane](https://getarcane.app)'s API, one call per environment, with CPU and memory from Arcane's own sample. Create an API key with `containers:list` and `system:read` on each environment, set `ARCANE_URL` (for example `http://arcane.home:3552`) and `ARCANE_API_KEY`, and give each host its environment ID as `arcane` in `config.json`.
+Nexus lists containers through [Arcane](https://getarcane.app)'s API, one call per environment, with CPU and memory from Arcane's own sample. Nexus also reads each environment's Git Syncs on every service check loop, and Arcane's image update summary once a minute. Create an API key with `containers:list`, `system:read`, `gitops:list` and `image-updates:list` on each environment, set `ARCANE_URL` (for example `http://arcane.home:3552`) and `ARCANE_API_KEY`, and give each host its environment ID as `arcane` in `config.json`.
 
 ## Alerts
 
-Set `SMTP_HOST`, `ALERT_FROM` and `ALERT_TO` (and `SMTP_USER` and `SMTP_PASS` if your server needs a login). Nexus then emails `ALERT_TO` when a service fails two checks in a row, about a minute. When the service recovers, it sends one more email. Without these variables alerts are off, and the log says so once at startup.
+Set `SMTP_HOST`, `ALERT_FROM` and `ALERT_TO` (and `SMTP_USER` and `SMTP_PASS` if your server needs a login). Nexus then emails `ALERT_TO` when a service fails two checks in a row, about a minute, or a Git Sync's last status is `failed` or `error` on two checks. When it recovers, it sends one more email. Without these variables alerts are off, and the log says so once at startup.
 
 ### Healthchecks.io
 
@@ -508,7 +511,7 @@ A separate self-hosted service with an HTTP API. Nexus reads `GET /status` and `
 <details>
 <summary><strong>How often does the page refresh?</strong></summary>
 
-Host cards and the Wake-on-LAN status refresh every 10 seconds, and media stats every 15 seconds. Service status, containers and Pi-hole stats refresh every 30 seconds, and host CPU and network history every minute. The video downloader panel refreshes every second while the Media page is open. Polling pauses while the tab is hidden and resumes when you come back.
+Host cards and the Wake-on-LAN status refresh every 10 seconds, and media stats every 15 seconds. Service status, Git Syncs, containers and Pi-hole stats refresh every 30 seconds, and host CPU and network history every minute. The video downloader panel refreshes every second while the Media page is open. Polling pauses while the tab is hidden and resumes when you come back.
 
 </details>
 

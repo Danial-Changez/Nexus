@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Host, ServiceGroup, HostData, ServiceStatus, WolConfig, WolStatus } from '../lib/types.js'
+  import type { Host, Sync, ServiceGroup, HostData, ServiceStatus, WolConfig, WolStatus } from '../lib/types.js'
   import { downFirst } from '../lib/utils/services.js'
   import Header from '../lib/components/Header.svelte'
   import HostCard from '../lib/components/HostCard.svelte'
@@ -12,6 +12,7 @@
     overviewServiceNames?: string[]
     hostData?: Map<string, HostData>
     serviceStatus?: Map<string, ServiceStatus>
+    syncs?: Sync[]
     upstreamProblems?: string[]
     wolConfig?: WolConfig | null
     wolStatus?: WolStatus | null
@@ -19,7 +20,7 @@
 
   let {
     hosts = [], services = [], overviewServiceNames = [], hostData = new Map(), serviceStatus = new Map(),
-    upstreamProblems = [], wolConfig = null, wolStatus = null,
+    syncs = [], upstreamProblems = [], wolConfig = null, wolStatus = null,
   }: Props = $props()
 
   let overviewServices = $derived(
@@ -37,7 +38,7 @@
 <Header title="Overview" {wolConfig} {wolStatus} />
 
 <StatusLine
-  {hosts} {hostData} services={services.flatMap(g => g.items)} {serviceStatus} {upstreamProblems}
+  {hosts} {hostData} services={services.flatMap(g => g.items)} {serviceStatus} {syncs} {upstreamProblems}
 />
 
 <div class="grid">

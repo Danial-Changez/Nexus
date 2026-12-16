@@ -72,6 +72,16 @@ export interface ServiceHistory {
   downSince?: number
 }
 
+/** One entry of /api/syncs (see server/arcane.ts): an Arcane Git Sync. */
+export interface Sync {
+  host: string
+  name: string
+  ok: boolean
+  status: string
+  at?: string
+  error?: string
+}
+
 export interface ServiceStatus {
   status: 'up' | 'down' | 'checking'
   latency: number | null

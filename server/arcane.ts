@@ -17,6 +17,11 @@ interface ArcaneContainer {
   resourceSample?: { cpuPercent?: number; memoryUsageBytes: number }
 }
 
+interface GitOpsSync { name: string; lastSyncStatus?: string; lastSyncError?: string; lastSyncAt?: string }
+
+/** One Git Sync as the UI shows it; ok is false only for Arcane's failed or error status. */
+export interface Sync { host: string; name: string; ok: boolean; status: string; at?: string; error?: string }
+
 export async function arcane<T>(path: string): Promise<T> {
   const { ARCANE_URL, ARCANE_API_KEY } = process.env
   if (!ARCANE_URL || !ARCANE_API_KEY) throw new Error('Arcane not configured')
@@ -40,4 +45,21 @@ export async function listContainers(env: string): Promise<Container[]> {
   const path = `/agents/${encodeURIComponent(env)}/containers?sort=cpuUsage&limit=-1`
   const list = await arcane<ArcaneContainer[] | null>(path)
   return (list ?? []).map(toContainer)
+}
+
+export async function listSyncs(env: string, host: string): Promise<Sync[]> {
+  const list = await arcane<GitOpsSync[] | null>(`/agents/${encodeURIComponent(env)}/gitops/syncs?limit=-1`)
+  return (list ?? []).map(s => ({
+    host,
+    name: s.name,
+    ok: s.lastSyncStatus !== 'failed' && s.lastSyncStatus !== 'error',
+    status: s.lastSyncStatus ?? 'pending',
+    at: s.lastSyncAt,
+    error: s.lastSyncError || undefined,
+  }))
+}
+
+export async function updateCount(env: string): Promise<number> {
+  const path = `/agents/${encodeURIComponent(env)}/images/updates/summary`
+  return (await arcane<{ imagesWithUpdates: number }>(path)).imagesWithUpdates
 }

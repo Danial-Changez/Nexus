@@ -22,6 +22,13 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
   if (url === 'https://pve.test/api2/json/cluster/resources') return Response.json({ data: resources })
   if (url.endsWith('/rrddata?timeframe=day&cf=AVERAGE')) return Response.json({ data: rrd })
   if (url === 'http://arcane.test/api/agents/0/containers?sort=cpuUsage&limit=-1') return Response.json(arcaneList)
+  if (url === 'http://arcane.test/api/agents/0/gitops/syncs?limit=-1') return Response.json({ success: true, data: [
+    { name: 'nexus', lastSyncStatus: 'success', lastSyncAt: '2026-12-15T12:00:00Z' },
+    { name: 'auth', lastSyncStatus: 'failed', lastSyncError: 'compose file not found' },
+  ] })
+  if (url === 'http://arcane.test/api/agents/0/images/updates/summary') {
+    return Response.json({ success: true, data: { totalImages: 9, imagesWithUpdates: 2, digestUpdates: 1, errorsCount: 0 } })
+  }
   return new Response('{}', { status: 404 })
 }) as typeof fetch
 after(() => { globalThis.fetch = realFetch })
@@ -29,7 +36,7 @@ after(() => { globalThis.fetch = realFetch })
 const { hostMetrics, parseRrd, pve, rrdPath } = await import('./proxmox.ts')
 const { toContainer } = await import('./arcane.ts')
 const { largestPool } = await import('./truenas.ts')
-const { initHosts, hostsMiddleware } = await import('./hosts.ts')
+const { checkSyncs, initHosts, hostsMiddleware } = await import('./hosts.ts')
 
 const GiB = 2 ** 30
 const byId = (id: string) => resources.find((r: { id: string }) => r.id === id)
@@ -135,6 +142,14 @@ test('the host endpoints answer per configured host, with an error for a host th
   const arcaneCalls = requests.filter(r => r.url.startsWith('http://arcane.test'))
   assert.equal(arcaneCalls.length, 1, 'one list call per environment, no per-container stats call')
   assert.equal(arcaneCalls[0].key, 'arc-key')
+
+  assert.deepEqual(await get('/api/updates'), { docker: 2 }, 'Arcane\'s update count, per host with an environment')
+  await checkSyncs()
+  assert.deepEqual(await get('/api/syncs'), [
+    { host: 'Docker VM', name: 'nexus', ok: true, status: 'success', at: '2026-12-15T12:00:00Z' },
+    { host: 'Docker VM', name: 'auth', ok: false, status: 'failed', error: 'compose file not found' },
+  ])
+  assert.ok(requests.filter(r => r.url.startsWith('http://arcane.test')).every(r => r.key === 'arc-key'))
   assert.deepEqual([...new Set(requests.map(r => r.redirect))], ['error'], 'no upstream redirect is followed')
 })
 

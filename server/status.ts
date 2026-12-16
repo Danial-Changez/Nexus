@@ -5,6 +5,7 @@
  */
 
 import { fmtTime, observe } from './alerts.ts'
+import { checkSyncs } from './hosts.ts'
 import { jsonEndpoint } from './http.ts'
 import { logger } from './log.ts'
 
@@ -47,6 +48,7 @@ export async function runAll(targets: Target[]): Promise<void> {
       ? `${href} answered again at ${fmtTime(c.at)} (${outcome(c)}, ${c.latency} ms). It failed from ${fmtTime(since)}.`
       : `${href} has been failing since ${fmtTime(since)}. Last check: ${outcome(c)} at ${fmtTime(c.at)}.`)
   }
+  await checkSyncs()
   loopDoneAt = Date.now()
 }
 

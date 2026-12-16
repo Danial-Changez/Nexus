@@ -7,7 +7,7 @@
   import Icon from '../lib/components/Icon.svelte'
   import PageHeader from '../lib/components/PageHeader.svelte'
   import StatusIcon from '../lib/components/StatusIcon.svelte'
-  import { containers as fetchAll, type HostContainer } from '../lib/api.js'
+  import { containers as fetchAll, getJson, type HostContainer } from '../lib/api.js'
 
   interface Props {
     hosts?: Host[]
@@ -16,11 +16,13 @@
   let { hosts = [] }: Props = $props()
 
   let containers = $state<HostContainer[]>([])
+  let updates = $state<Record<string, number | { error: string }>>({})
   let loading = $state(true)
 
   async function fetchContainers() {
     try {
       containers = (await fetchAll(hosts)).sort((a, b) => +b.running - +a.running || a.name.localeCompare(b.name))
+      updates = await getJson<typeof updates>('/api/updates').catch(() => updates)
     } finally {
       loading = false
     }
@@ -125,12 +127,16 @@
       </thead>
       {#each hosts as host (host.key)}
         {@const rows = filtered.filter(c => c.hostKey === host.key)}
+        {@const pending = updates[host.key]}
         {#if rows.length > 0}
           <tbody>
             <tr class="group-row">
               <th colspan="4" scope="rowgroup">
                 {host.name}
                 <span class="host-count">{rows.filter(c => c.running).length} of {rows.length} running</span>
+                {#if typeof pending === 'number' && pending}
+                  <span class="host-count">{pending} image {pending === 1 ? 'update' : 'updates'}</span>
+                {/if}
               </th>
             </tr>
             {#each rows as c (c.id)}
