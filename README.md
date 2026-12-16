@@ -39,7 +39,7 @@ You configure Nexus with one JSON file and a few environment variables. There is
 - **Overview.** One status line names whatever is down and for how long. Below it are cards for each host (CPU, memory, disk, uptime, CPU and network sparklines) and the services you choose.
 - **Host metrics.** CPU history per host from Proxmox, over 1 h, 6 h, 12 h or 24 h.
 - **Service checks.** The server requests every service URL every 30 seconds. A 5xx response or no answer within 5 seconds counts as down. Each service shows its last 30 checks and a latency sparkline.
-- **Alerts.** With SMTP set up, Nexus emails you when a service fails two checks in a row or an Arcane Git Sync fails twice, and once more when it recovers.
+- **Alerts.** With SMTP set up, Nexus emails you when a service fails two checks in a row or an Arcane Git Sync fails in two runs, and once more when it recovers.
 - **Dead-man ping.** With `HC_PING_KEY` and `HC_PING_SLUG` set, Nexus pings [Healthchecks.io](https://healthchecks.io) every 5 minutes while its checks run, so you hear about it when Nexus itself stops.
 - **Containers.** Docker containers from each host's [Arcane](https://getarcane.app) environment, with a list-only API key, grouped by host, with CPU and memory. Search by name, image or host, and sort by CPU or memory. Each host shows how many of its images Arcane found updates for.
 - **Git Syncs.** Each Arcane environment's Git Syncs and their last result, on the Services page and in the Overview status line.
@@ -268,7 +268,7 @@ For every `*_URL`, give the base URL of the service. Nexus adds the API path its
 | `THINGPORT_TOKEN` | A Thingport API token (Profile → API token) with only the `dashboard` scope. With `THINGPORT_URL`, adds **More sites**: Thingport's trending list for every site Nexus doesn't search directly. |
 | `MYMINIFACTORY_KEY` | MyMiniFactory API key, from [Settings → Developer](https://www.myminifactory.com/settings/developer/application). Adds MyMiniFactory. |
 | `CULTS3D_USER`, `CULTS3D_KEY` | Your Cults3D nickname and an API key from [cults3d.com/en/api/keys](https://cults3d.com/en/api/keys). Adds Cults3D. |
-| `ARCANE_URL` | Arcane URL, for example `http://arcane.home:3552` |
+| `ARCANE_URL` | Arcane URL, for example `http://arcane.example.com:3552` |
 | `ARCANE_API_KEY` | Arcane API key with `containers:list`, `system:read`, `gitops:list` and `image-updates:list` on each environment |
 | `PROXMOX_URL` | Proxmox VE URL, for example `https://192.0.2.5:8006`. Must start with `https://`. |
 | `PROXMOX_TOKEN_ID` | Proxmox API token ID, as `user@realm!name` |
@@ -283,7 +283,7 @@ For every `*_URL`, give the base URL of the service. Nexus adds the API path its
 | `HC_PING_KEY`, `HC_PING_SLUG` | Healthchecks.io project ping key and the check's slug. Nexus pings `https://hc-ping.com/<key>/<slug>`. Unset, the ping is off. |
 | `SSH_KEY_PATH` | Private key for shutdown (default `/config/ssh_key`) |
 | `NEXUS_API_TOKEN` | Required for wake and shutdown. Unset, both answer `503` and stay disabled. |
-| `<NAME>_FILE` | Reads the variable `<NAME>` from this file, for example `PROXMOX_TOKEN_SECRET_FILE=/run/secrets/proxmox_token` with a Compose secret. Works for every variable. |
+| `<NAME>_FILE` | Reads the secret `<NAME>` from this file, for example `PROXMOX_TOKEN_SECRET_FILE=/run/secrets/proxmox_token` with a Compose secret. One trailing newline is dropped. Works for the passwords, keys and tokens in this table, and for `SMTP_PASS` and `HC_PING_KEY`. |
 | `CONFIG_PATH` | Config file path (default `/config/config.json`) |
 | `PORT` | Server port (default `3000`) |
 | `LOG_LEVEL` | `debug`, `info`, `warn` or `error` (default `info`) |
@@ -310,7 +310,7 @@ HOMEPAGE_VAR_RADARR_KEY=your-radarr-api-key
 PROWLARR_URL=http://192.168.1.20:9696
 HOMEPAGE_VAR_PROWLARR_KEY=your-prowlarr-api-key
 
-ARCANE_URL=http://arcane.home:3552
+ARCANE_URL=http://arcane.example.com:3552
 ARCANE_API_KEY=your-arcane-api-key
 
 PROXMOX_URL=https://192.0.2.5:8006
@@ -355,11 +355,11 @@ Nexus reads pool usage over the TrueNAS JSON-RPC API (`wss://<host>/api/current`
 
 ### Arcane
 
-Nexus lists containers through [Arcane](https://getarcane.app)'s API, one call per environment, with CPU and memory from Arcane's own sample. Nexus also reads each environment's Git Syncs on every service check loop, and Arcane's image update summary once a minute. Create an API key with `containers:list`, `system:read`, `gitops:list` and `image-updates:list` on each environment, set `ARCANE_URL` (for example `http://arcane.home:3552`) and `ARCANE_API_KEY`, and give each host its environment ID as `arcane` in `config.json`.
+Nexus lists containers through [Arcane](https://getarcane.app)'s API, one call per environment, with CPU and memory from Arcane's own sample. Nexus also reads each environment's Git Syncs on every service check loop, and Arcane's image update summary once a minute. Create an API key with `containers:list`, `system:read`, `gitops:list` and `image-updates:list` on each environment, set `ARCANE_URL` (for example `http://arcane.example.com:3552`) and `ARCANE_API_KEY`, and give each host its environment ID as `arcane` in `config.json`.
 
 ## Alerts
 
-Set `SMTP_HOST`, `ALERT_FROM` and `ALERT_TO` (and `SMTP_USER` and `SMTP_PASS` if your server needs a login). Nexus then emails `ALERT_TO` when a service fails two checks in a row, about a minute, or a Git Sync's last status is `failed` or `error` on two checks. When it recovers, it sends one more email. Without these variables alerts are off, and the log says so once at startup.
+Set `SMTP_HOST`, `ALERT_FROM` and `ALERT_TO` (and `SMTP_USER` and `SMTP_PASS` if your server needs a login). Nexus then emails `ALERT_TO` when a service fails two checks in a row, about a minute, or a Git Sync's last status is `failed` or `conflict` in two different runs. Each host gets one email that lists its failed Git Syncs. When the service recovers, or every Git Sync on the host is healthy or gone, it sends one more email. Without these variables alerts are off, and the log says so once at startup.
 
 ### Healthchecks.io
 
@@ -577,7 +577,7 @@ Shutdown outside Docker also needs the `ssh` client on your `PATH` and the key a
 nexus/
 ├── server/                 # Express API server (TypeScript, run by Node directly)
 │   ├── index.ts            # Entry point: loads config, mounts middleware
-│   ├── secrets.ts          # Reads <NAME>_FILE secrets into <NAME> before anything else
+│   ├── secrets.ts          # Reads the listed <NAME>_FILE secrets into <NAME> before anything else
 │   ├── hosts.ts            # Host, history and container endpoints
 │   ├── proxmox.ts          # Proxmox VE API: host metrics and RRD history
 │   ├── truenas.ts          # TrueNAS JSON-RPC session and pool usage

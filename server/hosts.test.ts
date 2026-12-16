@@ -25,6 +25,9 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
   if (url === 'http://arcane.test/api/agents/0/gitops/syncs?limit=-1') return Response.json({ success: true, data: [
     { name: 'nexus', lastSyncStatus: 'success', lastSyncAt: '2026-12-15T12:00:00Z' },
     { name: 'auth', lastSyncStatus: 'failed', lastSyncError: 'compose file not found' },
+    { name: 'backrest', lastSyncStatus: 'conflict' },
+    { name: 'media-dl', lastSyncStatus: 'pending' },
+    { name: 'thingport' },
   ] })
   if (url === 'http://arcane.test/api/agents/0/images/updates/summary') {
     return Response.json({ success: true, data: { totalImages: 9, imagesWithUpdates: 2, digestUpdates: 1, errorsCount: 0 } })
@@ -119,7 +122,7 @@ test('the host endpoints answer per configured host, with an error for a host th
     { key: 'proxmox', name: 'Proxmox', proxmox: 'node/pve' },
     { key: 'docker', name: 'Docker VM', proxmox: 'qemu/201', arcane: '0' },
     { key: 'truenas', name: 'TrueNAS', proxmox: 'qemu/200', truenas: true },
-    { key: 'gone', name: 'Gone', proxmox: 'qemu/999' },
+    { key: 'gone', name: 'Gone', proxmox: 'qemu/999', arcane: 'down' },
   ])
 
   const hosts = await get('/api/hosts')
@@ -136,19 +139,24 @@ test('the host endpoints answer per configured host, with an error for a host th
   assert.ok(requests.some(r => r.url.endsWith('/api2/json/nodes/pve/qemu/201/rrddata?timeframe=day&cf=AVERAGE')))
 
   const containers = await get('/api/containers')
-  assert.deepEqual(Object.keys(containers), ['docker'], 'only hosts with an Arcane environment')
+  assert.deepEqual(Object.keys(containers), ['docker', 'gone'], 'only hosts with an Arcane environment')
+  assert.deepEqual(containers.gone, { error: 'HTTP 404' })
   assert.deepEqual(containers.docker.map((c: { name: string; running: boolean }) => [c.name, c.running]),
                    [['web', true], ['old-job', false]])
   const arcaneCalls = requests.filter(r => r.url.startsWith('http://arcane.test'))
-  assert.equal(arcaneCalls.length, 1, 'one list call per environment, no per-container stats call')
+  assert.equal(arcaneCalls.length, 2, 'one list call per environment, no per-container stats call')
   assert.equal(arcaneCalls[0].key, 'arc-key')
 
-  assert.deepEqual(await get('/api/updates'), { docker: 2 }, 'Arcane\'s update count, per host with an environment')
+  assert.deepEqual(await get('/api/updates'), { docker: 2, gone: { error: 'HTTP 404' } },
+                   'Arcane\'s update count per host with an environment, an error where Arcane fails')
   await checkSyncs()
   assert.deepEqual(await get('/api/syncs'), [
     { host: 'Docker VM', name: 'nexus', ok: true, status: 'success', at: '2026-12-15T12:00:00Z' },
     { host: 'Docker VM', name: 'auth', ok: false, status: 'failed', error: 'compose file not found' },
-  ])
+    { host: 'Docker VM', name: 'backrest', ok: false, status: 'conflict' },
+    { host: 'Docker VM', name: 'media-dl', ok: true, status: 'pending' },
+    { host: 'Docker VM', name: 'thingport', ok: true, status: 'pending' },
+  ], 'the host Arcane cannot answer for adds no syncs')
   assert.ok(requests.filter(r => r.url.startsWith('http://arcane.test')).every(r => r.key === 'arc-key'))
   assert.deepEqual([...new Set(requests.map(r => r.redirect))], ['error'], 'no upstream redirect is followed')
 })

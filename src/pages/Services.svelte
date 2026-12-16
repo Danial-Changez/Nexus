@@ -30,7 +30,7 @@
     {#if problems}
       <div class="page-stat-value down">{problems}</div>
     {:else}
-      <div class="page-stat-value up">{up + syncs.length} up</div>
+      <div class="page-stat-value up">{up + syncs.length - failed} up</div>
     {/if}
     <div class="page-stat-label">{scope}</div>
   </div>

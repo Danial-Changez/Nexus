@@ -62,15 +62,28 @@ const containers = cached(() => perHost(hosts.filter(h => h.arcane), h => listCo
 const updates = cached(() => perHost(hosts.filter(h => h.arcane), h => updateCount(h.arcane!)), 60_000)
 
 let syncs: Sync[] = []
+const failedRuns = new Map<string, Map<string, Set<string>>>()
 
-/** Reads every environment's Git Syncs and alerts on a failed one; called from the service check loop. */
+const describe = (s: Sync) =>
+  `${s.name}: ${s.status}${s.error ? `, ${s.error}` : ''}${s.at ? ` (run at ${fmtTime(Date.parse(s.at))})` : ''}`
+
 export async function checkSyncs(): Promise<void> {
-  const byHost = await perHost(hosts.filter(h => h.arcane), h => listSyncs(h.arcane!, h.name))
-  syncs = Object.values(byHost).flatMap(list => Array.isArray(list) ? list : [])
-  for (const s of syncs) {
-    observe(`sync:${s.host}:${s.name}`, `${s.name} Git Sync on ${s.host}`, s.ok, s.ok
-      ? `The ${s.name} Git Sync on ${s.host} recovered: ${s.status}${s.at ? ` at ${fmtTime(Date.parse(s.at))}` : ''}.`
-      : `The ${s.name} Git Sync on ${s.host} is ${s.status}: ${s.error ?? 'no error message'}.`)
+  const arcaneHosts = hosts.filter(h => h.arcane)
+  const byHost = await perHost(arcaneHosts, h => listSyncs(h.arcane!, h.name))
+  syncs = []
+  for (const h of arcaneHosts) {
+    const list = byHost[h.key]
+    if (!Array.isArray(list)) continue
+    syncs.push(...list)
+    const before = failedRuns.get(h.key) ?? new Map<string, Set<string>>()
+    const runs = new Map(list.filter(s => !s.ok).map(s => [s.name, (before.get(s.name) ?? new Set()).add(s.at ?? '')]))
+    failedRuns.set(h.key, runs)
+    const confirmed = list.filter(s => (runs.get(s.name)?.size ?? 0) >= 2)
+    const label = `Git Sync on ${h.name}`
+    if (!runs.size) observe(`sync:${h.key}`, label, true, `Every Git Sync on ${h.name} is healthy again.`)
+    else if (confirmed.length) {
+      observe(`sync:${h.key}`, label, false, `Failed Git Syncs on ${h.name}:\n${confirmed.map(describe).join('\n')}`)
+    }
   }
 }
 

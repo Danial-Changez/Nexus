@@ -19,7 +19,6 @@ interface ArcaneContainer {
 
 interface GitOpsSync { name: string; lastSyncStatus?: string; lastSyncError?: string; lastSyncAt?: string }
 
-/** One Git Sync as the UI shows it; ok is false only for Arcane's failed or error status. */
 export interface Sync { host: string; name: string; ok: boolean; status: string; at?: string; error?: string }
 
 export async function arcane<T>(path: string): Promise<T> {
@@ -52,7 +51,7 @@ export async function listSyncs(env: string, host: string): Promise<Sync[]> {
   return (list ?? []).map(s => ({
     host,
     name: s.name,
-    ok: s.lastSyncStatus !== 'failed' && s.lastSyncStatus !== 'error',
+    ok: s.lastSyncStatus !== 'failed' && s.lastSyncStatus !== 'conflict',
     status: s.lastSyncStatus ?? 'pending',
     at: s.lastSyncAt,
     error: s.lastSyncError || undefined,

@@ -1,9 +1,15 @@
 import { readFileSync } from 'fs'
 
-/** Moves each NAME_FILE (a Compose secret under /run/secrets) into NAME, so no secret sits in the container env. */
+export const SECRET_NAMES = [
+  'NEXUS_API_TOKEN', 'PIHOLE_PASSWORD', 'THINGPORT_TOKEN', 'MYMINIFACTORY_KEY', 'CULTS3D_KEY',
+  'HOMEPAGE_VAR_QBIT_PASS', 'HOMEPAGE_VAR_NZBGET_PASS', 'HOMEPAGE_VAR_SONARR_KEY', 'HOMEPAGE_VAR_RADARR_KEY',
+  'HOMEPAGE_VAR_PROWLARR_KEY', 'ARCANE_API_KEY', 'PROXMOX_TOKEN_SECRET', 'TRUENAS_API_KEY', 'SMTP_PASS', 'HC_PING_KEY',
+]
+
 export function loadSecretFiles(env: NodeJS.ProcessEnv = process.env): void {
-  for (const [name, path] of Object.entries(env)) {
-    if (name.endsWith('_FILE') && path) env[name.slice(0, -5)] = readFileSync(path, 'utf-8').trim()
+  for (const name of SECRET_NAMES) {
+    const path = env[`${name}_FILE`]
+    if (path) env[name] = readFileSync(path, 'utf-8').replace(/\r?\n$/, '')
   }
 }
 

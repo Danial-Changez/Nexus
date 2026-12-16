@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { check, initStatus, pingHealthchecks, record, statusMiddleware, type ServiceHistory } from './status.ts'
+import { check, healthchecksUrl, initStatus, pingHealthchecks, record, statusMiddleware, type ServiceHistory } from './status.ts'
 
 test('a service is up unless it answers 5xx or does not answer at all', async () => {
   const server = createServer((req, res) => {
@@ -91,4 +91,10 @@ test('Healthchecks.io is pinged only when the check loop finished in the last 5 
   } finally {
     server.close()
   }
+})
+
+test('the Healthchecks.io URL is built from the ping key and slug, and is off without both', () => {
+  assert.equal(healthchecksUrl({ HC_PING_KEY: 'k/y', HC_PING_SLUG: 'nexus' }), 'https://hc-ping.com/k%2Fy/nexus')
+  assert.equal(healthchecksUrl({ HC_PING_KEY: 'key' }), null)
+  assert.equal(healthchecksUrl({ HC_PING_SLUG: 'nexus' }), null)
 })

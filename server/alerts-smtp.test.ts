@@ -34,12 +34,11 @@ process.env.SMTP_HOST = '127.0.0.1'
 process.env.SMTP_PORT = String((smtp.address() as AddressInfo).port)
 process.env.ALERT_FROM = 'nexus@example.com'
 process.env.ALERT_TO = 'me@example.com'
-let syncStatus = 'failed'
+let arcaneSyncs: object[] | null = []
 const arcane = createHttpServer((req, res) => {
-  res.setHeader('Content-Type', 'application/json')
-  res.end(JSON.stringify(req.url === '/api/agents/0/gitops/syncs?limit=-1' && req.headers['x-api-key'] === 'arc-key'
-    ? { success: true, data: [{ name: 'nexus', lastSyncStatus: syncStatus, lastSyncError: 'merge conflict' }] }
-    : { success: false }))
+  const ok = arcaneSyncs && req.url === '/api/agents/0/gitops/syncs?limit=-1' && req.headers['x-api-key'] === 'arc-key'
+  res.writeHead(ok ? 200 : 500, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify(ok ? { success: true, data: arcaneSyncs } : { success: false }))
 }).listen(0, '127.0.0.1')
 await once(arcane, 'listening')
 after(() => arcane.close())
@@ -82,15 +81,28 @@ test('service checks feed the alerts and gate the Healthchecks.io ping', async (
   assert.match(messages[1], /https:\/\/dead\.test has been failing since/)
 })
 
-test('a failed Git Sync takes the same path: two loops alert, a success recovers', async () => {
+test('Git Syncs mail once per host, after a failure in two different runs, and recover when it is gone', async () => {
+  const failed = (at: string) => ({ name: 'nexus', lastSyncStatus: 'failed', lastSyncError: 'merge conflict', lastSyncAt: at })
   initHosts([{ key: 'docker', name: 'Docker VM', arcane: '0' }])
+  arcaneSyncs = [failed('2026-12-15T10:00:00Z'), { name: 'auth', lastSyncStatus: 'success' }]
   await runAll([])
+  await runAll([])
+  await runAll([])
+  assert.equal(messages.length, 2, 'the same failed run, seen again, is not a second failure')
+  arcaneSyncs = [failed('2026-12-15T11:00:00Z'), { name: 'auth', lastSyncStatus: 'conflict', lastSyncAt: 'a' }]
+  await runAll([])
+  arcaneSyncs = [failed('2026-12-15T11:00:00Z'), { name: 'auth', lastSyncStatus: 'conflict', lastSyncAt: 'b' }]
   await runAll([])
   await mailCount(3)
-  assert.match(messages[2], /^Subject: Nexus: nexus Git Sync on Docker VM is down$/m)
-  assert.match(messages[2], /is failed: merge conflict/)
-  syncStatus = 'success'
+  assert.match(messages[2], /^Subject: Nexus: Git Sync on Docker VM is down$/m)
+  assert.match(messages[2], /nexus: failed, merge conflict/)
+  assert.match(messages[2], /auth: conflict/)
+  arcaneSyncs = null
+  await runAll([])
+  await runAll([])
+  assert.equal(messages.length, 3, 'Arcane down is neither a new failure nor a recovery')
+  arcaneSyncs = []
   await runAll([])
   await mailCount(4)
-  assert.match(messages[3], /^Subject: Nexus: nexus Git Sync on Docker VM is back up$/m)
+  assert.match(messages[3], /^Subject: Nexus: Git Sync on Docker VM is back up$/m)
 })
