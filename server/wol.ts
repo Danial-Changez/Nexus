@@ -159,7 +159,6 @@ async function handleShutdown(res: ServerResponse): Promise<void> {
         '-o', 'StrictHostKeyChecking=accept-new',
         '-o', 'ConnectTimeout=5',
         `${wolConfig!.ssh_user}@${ip}`,
-        'shutdown', '/s', '/full', '/f', '/t', '0',
       ], { timeout: 15_000 }, (err, _stdout, stderr) => {
         if (err) reject(new Error(stderr.trim() || err.message))
         else resolve()

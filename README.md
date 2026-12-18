@@ -110,7 +110,7 @@ Check these before you run it yourself.
 - **No login.** See [Security](#security) for how to keep it private.
 - **Proxmox guests only.** CPU, memory and network come from the Proxmox API, so every host must be a Proxmox node, VM or LXC container. They are the numbers Proxmox shows: CPU is not split into user and system, and network is one total per host, not per interface.
 - **No disk for VMs.** Proxmox reports no disk usage for VMs, so a VM's card shows Disk only when it is the TrueNAS host, which shows its fullest pool.
-- **One Wake-on-LAN machine.** Shutdown only works on Windows with OpenSSH Server.
+- **One Wake-on-LAN machine.** Shutdown only works on Linux with systemd and polkit.
 - **Fixed integrations.** Adding a service means writing a server module and a Svelte component.
 - **Thingiverse only through Thingport.** Thingiverse's API sits behind a Cloudflare check that turns away Node's `fetch`, even with an app token, so Nexus can't search it. Thingport gets past it, so with `THINGPORT_TOKEN` set Thingiverse appears under More sites (trending only).
 - **Short history.** The server keeps the last 30 checks per service (15 minutes) in memory and loses them on restart. Alert state is lost too: a restart during an outage sends a second down email. Host charts show the last day of Proxmox's own history.
@@ -367,7 +367,7 @@ Alerts can't tell you that Nexus itself stopped. For that, create a check on [He
 
 ## Wake-on-LAN and shutdown
 
-Nexus can wake one machine and, if it runs Windows, shut it down. The controls appear at the top of the Overview page and in the `⌘K` search.
+Nexus can wake one machine and, if it runs Linux with systemd, shut it down. The controls appear at the top of the Overview page and in the `⌘K` search.
 
 ### Set up waking
 
@@ -412,10 +412,9 @@ After a wake, Nexus waits up to 3 minutes for the machine to come online and tel
 
 ### Set up shutdown
 
-Shut down runs `shutdown /s /full /f /t 0` on the machine over SSH. `/f` closes open programs without asking, so unsaved work is lost. The button asks for a second click within 5 seconds before it sends anything.
+Shut down connects over SSH with a key the machine accepts for one command only, `systemctl poweroff`. Nexus sends no command of its own: the key's `command=` decides. Programs are stopped without being asked to save, so unsaved work is lost. logind refuses while an inhibitor lock is held (an update, for example). The button asks for a second click within 5 seconds before it sends anything. The steps are for a Linux machine with systemd and polkit (Fedora).
 
-1. Install and start OpenSSH Server on the Windows machine.
-2. Create a key pair without a passphrase in `config/`. Nexus reads the private key from `/config/ssh_key` (or `SSH_KEY_PATH`), and the container runs as UID 1000, so that user must be able to read it:
+1. Create a key pair without a passphrase. Nexus reads the private key from `/config/ssh_key` (or `SSH_KEY_PATH`), and the container runs as UID 1000, so that user must be able to read it:
 
    ```bash
    ssh-keygen -t ed25519 -N "" -C nexus -f config/ssh_key
@@ -423,8 +422,33 @@ Shut down runs `shutdown /s /full /f /t 0` on the machine over SSH. `/f` closes 
    sudo chown 1000:1000 config/ssh_key
    ```
 
-3. Add the contents of `config/ssh_key.pub` to the account's `C:\Users\<user>\.ssh\authorized_keys`. For an administrator account, Windows OpenSSH reads `C:\ProgramData\ssh\administrators_authorized_keys` instead. Prefix the line with `command="shutdown /s /full /f /t 0",restrict ` so the key can run nothing else.
-4. Set `ssh_user` in the `wol` block and restart Nexus.
+2. On the machine, as root, create a user that exists only for this. It has a shell, because sshd runs the forced command through it, and `*` as its password, so it has no password login:
+
+   ```bash
+   useradd --system --create-home --shell /bin/sh nexus
+   usermod -p '*' nexus
+   install -d -m 700 -o nexus -g nexus ~nexus/.ssh
+   ```
+
+3. Put the public key in `~nexus/.ssh/authorized_keys` (mode 600, owner `nexus`), prefixed so it can run nothing else:
+
+   ```
+   restrict,command="/usr/bin/systemctl poweroff" ssh-ed25519 AAAA... nexus
+   ```
+
+4. Let that user, and only that user, power off while someone else is signed in. `/etc/polkit-1/rules.d/50-nexus-poweroff.rules`:
+
+   ```js
+   polkit.addRule(function (action, subject) {
+     if (subject.user == "nexus" && (action.id == "org.freedesktop.login1.power-off" ||
+                                     action.id == "org.freedesktop.login1.power-off-multiple-sessions")) {
+       return polkit.Result.YES
+     }
+   })
+   ```
+
+   It does not grant `power-off-ignore-inhibit`, so inhibitor locks still hold.
+5. Set `ssh_user` to `nexus` in the `wol` block and restart Nexus.
 
 Nexus looks up the machine's current IPv4 address in Pi-hole by its MAC address, not by hostname, because any device on the LAN can claim a hostname. It accepts the machine's SSH host key the first time it connects (`StrictHostKeyChecking=accept-new`) and stores it inside the container, so a recreated container trusts the first key it sees again.
 
@@ -481,7 +505,7 @@ Nexus decides on or off from Pi-hole's network table. The machine must use Pi-ho
 <details>
 <summary><strong>Shutdown fails with "Permission denied (publickey)"</strong></summary>
 
-Check that `config/ssh_key` is owned by UID 1000 and has mode `600`, that `ssh_user` is right, and that the public key is in the file Windows reads. Administrator accounts use `C:\ProgramData\ssh\administrators_authorized_keys`.
+Check that `config/ssh_key` is owned by UID 1000 and has mode `600`, that `ssh_user` is `nexus`, and that the public key is in `~nexus/.ssh/authorized_keys` with its `restrict,command=` prefix. If SSH works but the machine stays on, run `journalctl -b -u polkit -u systemd-logind` there and look for the refusal.
 
 </details>
 
