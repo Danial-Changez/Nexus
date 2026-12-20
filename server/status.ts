@@ -5,7 +5,7 @@
  */
 
 import { fmtTime, observe } from './alerts.ts'
-import { checkSyncs } from './hosts.ts'
+import { checkSyncs, stoppedContainers } from './hosts.ts'
 import { jsonEndpoint } from './http.ts'
 import { logger } from './log.ts'
 
@@ -17,7 +17,7 @@ const HC_INTERVAL_MS = 5 * 60_000
 
 export interface Check { up: boolean; latency: number | null; at: number; code?: number }
 
-type Target = [href: string, url: string, name: string]
+type Target = [href: string, url: string, name: string, container?: string]
 
 /** Per href: the last HISTORY checks, and when the current outage began (it can be older than the window). */
 export interface ServiceHistory { history: Check[]; downSince?: number }
@@ -39,12 +39,17 @@ export async function check(href: string): Promise<Check> {
 
 const outcome = (c: Check) => c.code ? `HTTP ${c.code}` : 'no response'
 
-export async function runAll(targets: Target[]): Promise<void> {
-  const results = await Promise.all(targets.map(async ([href, url, name]) => [href, name, await check(url)] as const))
-  for (const [href, name, c] of results) {
+// A service whose container Arcane lists as not running is Arcane's alert (container_died), so Nexus stays quiet.
+export async function runAll(targets: Target[], notify = observe, stopped = stoppedContainers): Promise<void> {
+  const results = await Promise.all(targets.map(async ([href, url, name, container]) =>
+    [href, name, await check(url), container] as const))
+  const none = new Set<string>()
+  const quiet = results.some(([, , c, container]) => !c.up && container) ? await stopped().catch(() => none) : none
+  for (const [href, name, c, container] of results) {
     const since = services.get(href)?.downSince ?? c.at
     record(href, c)
-    observe(href, name, c.up, c.up
+    if (!c.up && container && quiet.has(container)) continue
+    notify(href, name, c.up, c.up
       ? `${href} answered again at ${fmtTime(c.at)} (${outcome(c)}, ${c.latency} ms). It failed from ${fmtTime(since)}.`
       : `${href} has been failing since ${fmtTime(since)}. Last check: ${outcome(c)} at ${fmtTime(c.at)}.`)
   }

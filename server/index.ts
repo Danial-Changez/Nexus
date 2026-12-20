@@ -18,7 +18,10 @@ const PORT = Number(process.env.PORT) || 3000
 
 interface NexusConfig {
   hosts?: HostConfig[]
-  services?: { section: string; items: { name: string; icon: string; href: string; desc: string; check?: string }[] }[]
+  services?: {
+    section: string
+    items: { name: string; icon: string; href: string; desc: string; check?: string; container?: string }[]
+  }[]
   overview_services?: string[]
   wol?: WolConfig
 }
@@ -40,11 +43,11 @@ try {
 initHosts(config.hosts || [])
 const wolEnabled = initWol(config.wol)
 // One check per href, so an href listed in two sections is checked once per run; an item with a check URL wins
-const statusTargets = new Map<string, [url: string, name: string]>()
+const statusTargets = new Map<string, [url: string, name: string, container?: string]>()
 for (const i of (config.services || []).flatMap(g => g.items)) {
-  if (i.check || !statusTargets.has(i.href)) statusTargets.set(i.href, [i.check ?? i.href, i.name])
+  if (i.check || !statusTargets.has(i.href)) statusTargets.set(i.href, [i.check ?? i.href, i.name, i.container])
 }
-initStatus([...statusTargets].map(([href, [url, name]]) => [href, url, name]))
+initStatus([...statusTargets].map(([href, [url, name, container]]) => [href, url, name, container]))
 
 const app = express()
 

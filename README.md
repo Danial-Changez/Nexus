@@ -229,6 +229,7 @@ Each item in a `services` group:
 | `icon` | A [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) name such as `sonarr`, or a full URL starting with `http`. |
 | `href` | The link. The server also checks it every 30 seconds, unless `check` is set. |
 | `check` | Optional. A URL the server checks instead of `href`, such as the app's LAN address when `href` is behind a sign-in page that always answers. It is never sent to the browser. |
+| `container` | Optional. The service's container name in Arcane. While Arcane lists that container as not running, a failed check sends no down mail: Arcane's own crash alert covers it. |
 | `desc` | Short text shown under the name. |
 
 Each entry in `hosts`:

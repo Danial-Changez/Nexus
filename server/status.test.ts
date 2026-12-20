@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { check, healthchecksUrl, initStatus, pingHealthchecks, record, statusMiddleware, type ServiceHistory } from './status.ts'
+import {
+  check, healthchecksUrl, initStatus, pingHealthchecks, record, runAll, statusMiddleware, type ServiceHistory,
+} from './status.ts'
 
 test('a service is up unless it answers 5xx or does not answer at all', async () => {
   const server = createServer((req, res) => {
@@ -97,4 +99,23 @@ test('the Healthchecks.io URL is built from the ping key and slug, and is off wi
   assert.equal(healthchecksUrl({ HC_PING_KEY: 'k/y', HC_PING_SLUG: 'nexus' }), 'https://hc-ping.com/k%2Fy/nexus')
   assert.equal(healthchecksUrl({ HC_PING_KEY: 'key' }), null)
   assert.equal(healthchecksUrl({ HC_PING_SLUG: 'nexus' }), null)
+})
+
+test('a failing service whose container Arcane lists as stopped sends no down alert; a running one does', async () => {
+  const server = createServer((_req, res) => res.writeHead(502).end()).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const seen: [string, boolean][] = []
+  const notify = (key: string, _label: string, ok: boolean) => { seen.push([key, ok]) }
+  try {
+    await runAll([['https://web.test', url, 'Web', 'web'], ['https://api.test', url, 'Api', 'api'],
+                  ['https://bare.test', url, 'Bare']], notify, async () => new Set(['web']))
+    assert.deepEqual(seen, [['https://api.test', false], ['https://bare.test', false]])
+
+    seen.length = 0
+    await runAll([['https://web.test', url, 'Web', 'web']], notify, () => Promise.reject(new Error('Arcane down')))
+    assert.deepEqual(seen, [['https://web.test', false]], 'without the Arcane list, Nexus alerts as before')
+  } finally {
+    server.close()
+  }
 })

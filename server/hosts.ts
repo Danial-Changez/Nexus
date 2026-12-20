@@ -2,7 +2,7 @@ import { cached, jsonEndpoint } from './http.ts'
 import { logger } from './log.ts'
 import { hostMetrics, parseRrd, pve, rrdPath, type PveResource } from './proxmox.ts'
 import { truenasDisk } from './truenas.ts'
-import { listContainers, listSyncs, updateCount, type Sync } from './arcane.ts'
+import { listContainers, listSyncs, updateCount, type Container, type Sync } from './arcane.ts'
 import { fmtTime, observe } from './alerts.ts'
 
 const log = logger('hosts')
@@ -58,6 +58,14 @@ const snapshot = () => perHost(hosts, async h => {
 const history = cached(() => perHost(hosts, async h => parseRrd(await pve(rrdPath(await resourceFor(h))))), 60_000)
 
 const containers = cached(() => perHost(hosts.filter(h => h.arcane), h => listContainers(h.arcane!)), 10_000)
+
+export function notRunningAnywhere(lists: Container[][]): Set<string> {
+  const running = new Set(lists.flat().filter(c => c.running).map(c => c.name))
+  return new Set(lists.flat().filter(c => !c.running && !running.has(c.name)).map(c => c.name))
+}
+
+export const stoppedContainers = async (): Promise<Set<string>> =>
+  notRunningAnywhere(Object.values(await containers()).filter(l => Array.isArray(l)))
 
 const updates = cached(() => perHost(hosts.filter(h => h.arcane), h => updateCount(h.arcane!)), 60_000)
 

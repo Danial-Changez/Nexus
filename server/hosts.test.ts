@@ -42,7 +42,7 @@ after(() => { globalThis.fetch = realFetch })
 const { hostMetrics, parseRrd, pve, rrdPath } = await import('./proxmox.ts')
 const { toContainer } = await import('./arcane.ts')
 const { largestPool } = await import('./truenas.ts')
-const { checkSyncs, initHosts, hostsMiddleware } = await import('./hosts.ts')
+const { checkSyncs, initHosts, hostsMiddleware, notRunningAnywhere } = await import('./hosts.ts')
 
 const GiB = 2 ** 30
 const byId = (id: string) => resources.find((r: { id: string }) => r.id === id)
@@ -172,4 +172,10 @@ test('the Proxmox token is never sent without TLS', async () => {
     process.env.PROXMOX_URL = 'https://pve.test'
   }
   assert.ok(!requests.some(r => r.url.startsWith('http://pve.test')), 'nothing went out over plain HTTP')
+})
+
+test('a container counts as stopped only when no host lists a running container of that name', () => {
+  const c = (name: string, running: boolean) => ({ id: name, name, image: 'x', running, cpu: null, mem: null })
+  const quiet = notRunningAnywhere([[c('pihole', true), c('job', false)], [c('pihole', false), c('web', false)]])
+  assert.deepEqual([...quiet].sort(), ['job', 'web'], 'the primary Pi-hole still runs, so its outage is not muted')
 })
