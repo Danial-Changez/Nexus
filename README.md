@@ -41,7 +41,7 @@ You configure Nexus with one JSON file and a few environment variables. There is
 - **Service checks.** The server requests every service URL every 30 seconds. A 5xx response or no answer within 5 seconds counts as down. Each service shows its last 30 checks and a latency sparkline.
 - **Alerts.** With SMTP set up, Nexus emails you when a service fails two checks in a row or an Arcane Git Sync fails in two runs, and once more when it recovers.
 - **Dead-man ping.** With `HC_PING_KEY` and `HC_PING_SLUG` set, Nexus pings [Healthchecks.io](https://healthchecks.io) every 5 minutes while its checks run, so you hear about it when Nexus itself stops.
-- **Containers.** Docker containers from each host's [Arcane](https://getarcane.app) environment, with a list-only API key, grouped by host, with CPU and memory. Search by name, image or host, and sort by CPU or memory. Each host shows how many of its images Arcane found updates for.
+- **Containers.** Docker containers from each host's [Arcane](https://getarcane.app) environment, with a list-only API key, grouped by host. Search by name, image or host. CPU and memory show "–": Arcane gives per-container stats only to a key with `containers:read`, which also opens each container's config. Each host shows how many of its images Arcane found updates for.
 - **Git Syncs.** Each Arcane environment's Git Syncs and their last result, on the Services page and in the Overview status line.
 - **Network.** Receive and transmit history per host from Proxmox, from 10 minutes to 24 hours, and Pi-hole v6 query stats.
 - **Media.** qBittorrent and NZBGet transfers, Sonarr and Radarr queues and missing counts, Prowlarr indexer totals, and the status of a self-hosted video downloader.
@@ -78,7 +78,7 @@ The browser uses these endpoints:
 | GET | `/api/status` | The last 30 checks for each service URL, and when a current outage began |
 | GET | `/api/hosts` | CPU, memory, disk, uptime and network totals per host, or an `error` per host |
 | GET | `/api/hosts/history` | The last day of CPU and network rates per host, from Proxmox |
-| GET | `/api/containers` | Containers with CPU and memory, for each host with an `arcane` environment |
+| GET | `/api/containers` | Containers, their image and state, for each host with an `arcane` environment |
 | GET | `/api/updates` | Arcane's count of images with updates, per host with an `arcane` environment |
 | GET | `/api/syncs` | Every Git Sync of those environments, its last status, time and error |
 | GET | `/api/pihole/stats` | Pi-hole summary stats |

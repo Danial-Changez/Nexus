@@ -21,7 +21,10 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
                   redirect: init?.redirect })
   if (url === 'https://pve.test/api2/json/cluster/resources') return Response.json({ data: resources })
   if (url.endsWith('/rrddata?timeframe=day&cf=AVERAGE')) return Response.json({ data: rrd })
-  if (url === 'http://arcane.test/api/agents/0/containers?sort=cpuUsage&limit=-1') return Response.json(arcaneList)
+  if (url.includes('/containers?') && url.includes('sort=')) {
+    return Response.json({ success: false, error: 'permission denied: containers:read' }, { status: 403 })
+  }
+  if (url === 'http://arcane.test/api/agents/0/containers?limit=-1') return Response.json(arcaneList)
   if (url === 'http://arcane.test/api/agents/0/gitops/syncs?limit=-1') return Response.json({ success: true, data: [
     { name: 'nexus', lastSyncStatus: 'success', lastSyncAt: '2026-12-15T12:00:00Z' },
     { name: 'auth', lastSyncStatus: 'failed', lastSyncError: 'compose file not found' },

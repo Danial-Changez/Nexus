@@ -41,7 +41,7 @@ export const toContainer = (c: ArcaneContainer): Container => ({
 })
 
 export async function listContainers(env: string): Promise<Container[]> {
-  const path = `/agents/${encodeURIComponent(env)}/containers?sort=cpuUsage&limit=-1`
+  const path = `/agents/${encodeURIComponent(env)}/containers?limit=-1`
   const list = await arcane<ArcaneContainer[] | null>(path)
   return (list ?? []).map(toContainer)
 }
