@@ -101,7 +101,7 @@ test('the Healthchecks.io URL is built from the ping key and slug, and is off wi
   assert.equal(healthchecksUrl({ HC_PING_SLUG: 'nexus' }), null)
 })
 
-test('a failing service whose container Arcane lists as stopped sends no down alert; a running one does', async () => {
+test('a failing service whose container Arcane lists as stopped sends no down alert for 10 min; a running one does', async () => {
   const server = createServer((_req, res) => res.writeHead(502).end()).listen(0, '127.0.0.1')
   await once(server, 'listening')
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -115,6 +115,11 @@ test('a failing service whose container Arcane lists as stopped sends no down al
     seen.length = 0
     await runAll([['https://web.test', url, 'Web', 'web']], notify, () => Promise.reject(new Error('Arcane down')))
     assert.deepEqual(seen, [['https://web.test', false]], 'without the Arcane list, Nexus alerts as before')
+
+    seen.length = 0
+    record('https://old.test', { up: false, latency: null, at: Date.now() - 11 * 60_000 })
+    await runAll([['https://old.test', url, 'Old', 'old']], notify, async () => new Set(['old']))
+    assert.deepEqual(seen, [['https://old.test', false]], 'after 10 min down, Nexus mails even while the container is stopped')
   } finally {
     server.close()
   }

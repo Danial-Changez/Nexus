@@ -14,6 +14,7 @@ const INTERVAL_MS = 30_000
 const TIMEOUT_MS = 5_000
 const HISTORY = 30
 const HC_INTERVAL_MS = 5 * 60_000
+const MUTE_MS = 10 * 60_000
 
 export interface Check { up: boolean; latency: number | null; at: number; code?: number }
 
@@ -39,7 +40,8 @@ export async function check(href: string): Promise<Check> {
 
 const outcome = (c: Check) => c.code ? `HTTP ${c.code}` : 'no response'
 
-// A service whose container Arcane lists as not running is Arcane's alert (container_died), so Nexus stays quiet.
+// A service whose container Arcane lists as not running is Arcane's alert (container_died), so Nexus stays quiet for
+// MUTE_MS: Arcane does not mail a stop, an exit 0 or a container that never starts.
 export async function runAll(targets: Target[], notify = observe, stopped = stoppedContainers): Promise<void> {
   const results = await Promise.all(targets.map(async ([href, url, name, container]) =>
     [href, name, await check(url), container] as const))
@@ -48,7 +50,7 @@ export async function runAll(targets: Target[], notify = observe, stopped = stop
   for (const [href, name, c, container] of results) {
     const since = services.get(href)?.downSince ?? c.at
     record(href, c)
-    if (!c.up && container && quiet.has(container)) continue
+    if (!c.up && container && quiet.has(container) && c.at - since < MUTE_MS) continue
     notify(href, name, c.up, c.up
       ? `${href} answered again at ${fmtTime(c.at)} (${outcome(c)}, ${c.latency} ms). It failed from ${fmtTime(since)}.`
       : `${href} has been failing since ${fmtTime(since)}. Last check: ${outcome(c)} at ${fmtTime(c.at)}.`)
