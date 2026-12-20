@@ -28,7 +28,7 @@
     if (!problems) return 'All systems normal'
     if (problems === 1 && downServices.length) return `${downServices[0].name} is down`
     if (problems === 1 && badHosts.length) return `${badHosts[0].name} is not responding`
-    if (problems === 1 && failedSyncs.length) return `${failedSyncs[0].name} Git Sync failed`
+    if (problems === 1 && failedSyncs.length) return `${failedSyncs[0].name} Git Sync ${failedSyncs[0].status === 'drift' ? 'drifted' : 'failed'}`
     if (problems === 1) return `${upstreamProblems[0]} API isn't responding`
     return `${problems} problems`
   })

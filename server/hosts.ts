@@ -90,7 +90,7 @@ export async function checkSyncs(): Promise<void> {
     const label = `Git Sync on ${h.name}`
     if (!runs.size) observe(`sync:${h.key}`, label, true, `Every Git Sync on ${h.name} is healthy again.`)
     else if (confirmed.length) {
-      observe(`sync:${h.key}`, label, false, `Failed Git Syncs on ${h.name}:\n${confirmed.map(describe).join('\n')}`)
+      observe(`sync:${h.key}`, label, false, `Failed or drifted Git Syncs on ${h.name}:\n${confirmed.map(describe).join('\n')}`)
     }
   }
 }

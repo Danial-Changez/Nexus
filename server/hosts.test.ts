@@ -32,6 +32,11 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
     { name: 'media-dl', lastSyncStatus: 'pending' },
     { name: 'thingport' },
   ] })
+  if (url === 'http://arcane.test/api/agents/drift/gitops/syncs?limit=-1') return Response.json({ success: true, data: [
+    { name: 'edited', lastSyncStatus: 'success', drift: { configuration: ['Modified: compose.yaml'], runtime: [] } },
+    { name: 'stopped', lastSyncStatus: 'success', drift: { configuration: null, runtime: ['app: exited'] } },
+    { name: 'broken', lastSyncStatus: 'failed', lastSyncError: 'boom', drift: { configuration: ['Missing: a'] } },
+  ] })
   if (url === 'http://arcane.test/api/agents/0/images/updates/summary') {
     return Response.json({ success: true, data: { totalImages: 9, imagesWithUpdates: 2, digestUpdates: 1, errorsCount: 0 } })
   }
@@ -40,7 +45,7 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
 after(() => { globalThis.fetch = realFetch })
 
 const { hostMetrics, parseRrd, pve, rrdPath } = await import('./proxmox.ts')
-const { toContainer } = await import('./arcane.ts')
+const { listSyncs, toContainer } = await import('./arcane.ts')
 const { largestPool } = await import('./truenas.ts')
 const { checkSyncs, initHosts, hostsMiddleware, notRunningAnywhere } = await import('./hosts.ts')
 
@@ -178,4 +183,11 @@ test('a container counts as stopped only when no host lists a running container 
   const c = (name: string, running: boolean) => ({ id: name, name, image: 'x', running, cpu: null, mem: null })
   const quiet = notRunningAnywhere([[c('pihole', true), c('job', false)], [c('pihole', false), c('web', false)]])
   assert.deepEqual([...quiet].sort(), ['job', 'web'], 'the primary Pi-hole still runs, so its outage is not muted')
+})
+
+test('a sync with edited files is not ok, stopped containers alone are', async () => {
+  const [edited, stopped, broken] = await listSyncs('drift', 'Docker VM')
+  assert.deepEqual([edited.ok, edited.status, edited.error], [false, 'drift', 'Modified: compose.yaml'])
+  assert.deepEqual([stopped.ok, stopped.status, stopped.error], [true, 'success', undefined])
+  assert.deepEqual([broken.ok, broken.status, broken.error], [false, 'failed', 'boom'])
 })

@@ -17,7 +17,13 @@ interface ArcaneContainer {
   resourceSample?: { cpuPercent?: number; memoryUsageBytes: number }
 }
 
-interface GitOpsSync { name: string; lastSyncStatus?: string; lastSyncError?: string; lastSyncAt?: string }
+interface GitOpsSync {
+  name: string
+  lastSyncStatus?: string
+  lastSyncError?: string
+  lastSyncAt?: string
+  drift?: { configuration?: string[] | null }
+}
 
 export interface Sync { host: string; name: string; ok: boolean; status: string; at?: string; error?: string }
 
@@ -48,14 +54,18 @@ export async function listContainers(env: string): Promise<Container[]> {
 
 export async function listSyncs(env: string, host: string): Promise<Sync[]> {
   const list = await arcane<GitOpsSync[] | null>(`/agents/${encodeURIComponent(env)}/gitops/syncs?limit=-1`)
-  return (list ?? []).map(s => ({
-    host,
-    name: s.name,
-    ok: s.lastSyncStatus !== 'failed' && s.lastSyncStatus !== 'conflict',
-    status: s.lastSyncStatus ?? 'pending',
-    at: s.lastSyncAt,
-    error: s.lastSyncError || undefined,
-  }))
+  return (list ?? []).map(s => {
+    const failed = s.lastSyncStatus === 'failed' || s.lastSyncStatus === 'conflict'
+    const drifted = !failed && s.drift?.configuration?.length ? s.drift.configuration : undefined
+    return {
+      host,
+      name: s.name,
+      ok: !failed && !drifted,
+      status: drifted ? 'drift' : (s.lastSyncStatus ?? 'pending'),
+      at: s.lastSyncAt,
+      error: s.lastSyncError || drifted?.join(', '),
+    }
+  })
 }
 
 export async function updateCount(env: string): Promise<number> {
