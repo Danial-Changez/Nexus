@@ -86,7 +86,7 @@ body {
 /* Touch screens: 44px minimum targets (HIG Accessibility) */
 @media (pointer: coarse) {
   /* !important: components set their own min-height, which outranks this rule */
-  button, .nav-item, [role="option"], .sort-btn, .btn, .field { min-height: 44px !important; }
+  button, .nav-item, [role="option"], .btn, .field { min-height: 44px !important; }
 }
 
 /* Forced colors drop fills and shadows, which carry these states otherwise */

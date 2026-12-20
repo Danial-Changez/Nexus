@@ -34,15 +34,7 @@
   })
 
   let search = $state(getParam('q') ?? '')
-  let sortBy = $state(getParam('sort') ?? 'name')
   $effect(() => setParam('q', search.trim()))
-  $effect(() => setParam('sort', sortBy === 'name' ? null : sortBy))
-
-  const COLUMNS = [
-    { key: 'name', label: 'Name' },
-    { key: 'cpu',  label: 'CPU' },
-    { key: 'mem',  label: 'Memory' },
-  ]
 
   let filtered = $derived.by(() => {
     let list = containers
@@ -53,11 +45,6 @@
         c.image.toLowerCase().includes(q) ||
         c.host.toLowerCase().includes(q)
       )
-    }
-    if (sortBy === 'cpu') {
-      list = [...list].sort((a, b) => (b.cpu ?? -1) - (a.cpu ?? -1))
-    } else if (sortBy === 'mem') {
-      list = [...list].sort((a, b) => (b.mem ?? -1) - (a.mem ?? -1))
     }
     return list
   })
@@ -90,15 +77,6 @@
 
 <svelte:window onhashchange={() => search = getParam('q') ?? ''} />
 
-{#snippet sortHeader(col: { key: string; label: string }, cls: string)}
-  <th class={cls} aria-sort={sortBy === col.key ? (col.key === 'name' ? 'ascending' : 'descending') : 'none'}>
-    <button class="sort-btn" class:active={sortBy === col.key} onclick={() => sortBy = col.key}>
-      {col.label}
-      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d={col.key === 'name' ? 'M2 6.5 5 3.5l3 3' : 'M2 3.5 5 6.5l3-3'} fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
-    </button>
-  </th>
-{/snippet}
-
 {#if loading && containers.length === 0}
   <div class="list-surface skeleton-table" aria-hidden="true">
     {#each [0, 1, 2, 3, 4] as i (i)}<div class="skeleton" style="width:{70 - i * 8}%"></div>{/each}
@@ -120,9 +98,9 @@
       <thead>
         <tr>
           <th class="col-status"><span class="visually-hidden">Status</span></th>
-          {@render sortHeader(COLUMNS[0], 'col-name')}
-          {@render sortHeader(COLUMNS[1], 'col-num')}
-          {@render sortHeader(COLUMNS[2], 'col-num')}
+          <th class="col-name">Name</th>
+          <th class="col-num">CPU</th>
+          <th class="col-num">Memory</th>
         </tr>
       </thead>
       {#each hosts as host (host.key)}
@@ -172,18 +150,6 @@
 
   .col-status { width: 2rem; padding-right: 0; }
   .col-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; width: 1%; }
-  thead .col-num .sort-btn { margin-left: auto; }
-
-  .sort-btn {
-    display: inline-flex; align-items: center; gap: 0.3rem;
-    background: none; border: none; padding: 0; cursor: pointer;
-    font: inherit; color: inherit;
-  }
-  .sort-btn svg { opacity: 0; }
-  .sort-btn.active { color: var(--foreground); }
-  .sort-btn.active svg { opacity: 1; }
-  .sort-btn:hover { color: var(--foreground); }
-
   .group-row th {
     font-size: var(--text-sm); font-weight: 600; color: var(--foreground);
     background: oklch(1 0 0 / 3%);
