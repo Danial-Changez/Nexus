@@ -31,10 +31,10 @@
   const latest = (d?: HostData) =>
     !d?.stale && !d?.error && d?.history?.rx.length ? { rx: d.history.rx.at(-1)!, tx: d.history.tx.at(-1)! } : null
 
-  // Total bandwidth: exclude the Docker VM, whose traffic the Proxmox host already carries
+  // Total bandwidth: exclude the Networking VM, whose traffic the Proxmox host already carries
   let totals = $derived(
     hosts
-      .filter(h => h.key !== 'docker')
+      .filter(h => h.key !== 'networking')
       .map(h => latest(hostData.get(h.key)))
       .reduce<NetData>((t, n) => ({ rx: t.rx + (n?.rx ?? 0), tx: t.tx + (n?.tx ?? 0) }), { rx: 0, tx: 0 })
   )

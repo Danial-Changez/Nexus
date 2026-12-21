@@ -208,7 +208,7 @@ A shortened example (the full one is in [examples/config.json](examples/config.j
     }
   ],
   "hosts": [
-    { "name": "Docker VM", "key": "docker", "proxmox": "qemu/201", "arcane": "0" }
+    { "name": "Networking VM", "key": "networking", "proxmox": "qemu/201", "arcane": "0" }
   ],
   "overview_services": ["Pi-hole"]
 }
@@ -237,7 +237,7 @@ Each entry in `hosts`:
 | Field | Description |
 |---|---|
 | `name` | Label. |
-| `key` | Short ID used in API paths. The keys `docker`, `proxmox` and `truenas` get their own icons; any other key gets a generic server icon. A host keyed `docker` is left out of the Network page's total, on the assumption that it is a VM whose traffic its hypervisor already counts. |
+| `key` | Short ID used in API paths. The keys `networking`, `proxmox` and `truenas` get their own icons; any other key gets a generic server icon. A host keyed `networking` is left out of the Network page's total, on the assumption that it is a VM whose traffic its hypervisor already counts. |
 | `proxmox` | The host's Proxmox resource ID: `node/<node>` for a Proxmox node, `qemu/<vmid>` for a VM or `lxc/<vmid>` for a container. `pvesh get /cluster/resources` lists them in its `id` column. |
 | `arcane` | Optional. The host's Arcane environment ID (`0` is the manager's own). Adds the host to the Containers page. |
 | `truenas` | Optional. `true` shows the fullest TrueNAS pool as this host's Disk. Needs the `TRUENAS_*` variables. |
