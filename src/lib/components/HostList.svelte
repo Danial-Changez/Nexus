@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Host, HostData } from '../types.js'
   import Icon from './Icon.svelte'
-  import MiniSpark from './MiniSpark.svelte'
   import { barClass, errorHint, fmt, fmtUptime } from '../utils/format.js'
   import { hostIcon, hostStatus, STATUS_LABEL } from '../utils/hosts.js'
 
@@ -46,7 +45,6 @@
   {@const data = hostData.get(host.key)}
   {@const status = hostStatus(data)}
   {@const live = status === 'online' || status === 'stale'}
-  {@const cpu = data?.history?.cpu.slice(-60) ?? []}
   <div class="row" class:nested={depth > 0} class:parent={depth === 0 && guests.length > 0 && host === node}>
     <div class="name-cell">
       <span class="host-icon"><Icon name={hostIcon(host.key)} size={depth ? '16px' : '18px'} /></span>
@@ -72,17 +70,12 @@
       {@render meter('Disk', live ? data?.fs?.percent : undefined,
                      data?.fs ? `${fmt(data.fs.used)} of ${fmt(data.fs.size)}` : '')}
     {/if}
-    <div class="trend-cell">
-      {#if cpu.length > 1}
-        <MiniSpark points={cpu} max={Math.max(20, ...cpu)} label="{host.name} CPU trend" />
-      {/if}
-    </div>
   </div>
 {/snippet}
 
 {#snippet head()}
   <div class="row head" aria-hidden="true">
-    <span>Host</span><span>Status</span><span>CPU</span><span>Memory</span><span>Disk</span><span>CPU trend</span>
+    <span>Host</span><span>Status</span><span>CPU</span><span>Memory</span><span>Disk</span>
   </div>
 {/snippet}
 
@@ -105,7 +98,7 @@
 
 <style>
   .hosts {
-    --cols: minmax(190px, 1.5fr) 120px repeat(3, minmax(96px, 1fr)) 120px;
+    --cols: minmax(190px, 1.5fr) 120px repeat(3, minmax(96px, 1fr));
     --indent: 2.25rem;
     margin-bottom: 1rem;
   }
@@ -221,8 +214,6 @@
     text-overflow: ellipsis;
   }
 
-  .trend-cell :global(.mini-spark) { width: 100%; }
-
   .error-cell { grid-column: 3 / 6; font-size: var(--text-xs); color: var(--muted-foreground); }
 
   .groups { display: flex; flex-direction: column; gap: 0.6rem; }
@@ -253,7 +244,7 @@
   .group summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   .group-title { font-weight: 600; }
   .group-count { margin-left: auto; font-size: var(--text-xs); color: var(--muted-foreground); }
-  .group .row { --cols: minmax(155px, 1.5fr) 120px repeat(3, minmax(96px, 1fr)) 120px; }
+  .group .row { --cols: minmax(155px, 1.5fr) 120px repeat(3, minmax(96px, 1fr)); }
   .group[open] summary { border-bottom: 1px solid var(--border); }
 
   @media (max-width: 760px) {
@@ -263,7 +254,7 @@
       padding: 0.75rem 1rem;
     }
 
-    .row.head, .trend-cell { display: none; }
+    .row.head { display: none; }
     .name-cell { grid-column: 1 / 3; grid-row: 1; }
     .status-cell { grid-column: 3; grid-row: 1; justify-self: end; }
     .row > .meter-cell { grid-row: 2; }
