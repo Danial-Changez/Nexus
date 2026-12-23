@@ -54,8 +54,14 @@ const app = express()
 // Config endpoint — whitelist what the frontend needs; internal details
 // (metric sources, MACs, ssh users, anything else in config.json) stay
 // server-side.
+const GUEST_KINDS: Record<string, string> = { qemu: 'VM', lxc: 'CT' }
+const guestLabel = (id?: string) => {
+  const [type, vmid] = id?.split('/') ?? []
+  return GUEST_KINDS[type] ? `${GUEST_KINDS[type]} ${vmid}` : undefined
+}
+
 const clientConfig = {
-  hosts: (config.hosts || []).map(h => ({ key: h.key, name: h.name })),
+  hosts: (config.hosts || []).map(h => ({ key: h.key, name: h.name, guest: guestLabel(h.proxmox) })),
   services: (config.services || []).map(g => ({
     section: g.section,
     items: g.items.map(({ name, icon, href, desc }) => ({ name, icon, href, desc })),

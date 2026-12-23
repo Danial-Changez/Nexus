@@ -6,6 +6,7 @@ export const SVC_ICON = 'https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/s
 export interface Host {
   key: string
   name: string
+  guest?: string          // "VM 100" or "CT 103" when the host is a guest of the Proxmox node
 }
 
 export interface NetData {
