@@ -1,23 +1,19 @@
 <script lang="ts">
   import type { Host, HostData } from '../types.js'
   import Icon from './Icon.svelte'
-  import { errorHint, fmt, fmtAgo, fmtRate, fmtUptime } from '../utils/format.js'
+  import { errorHint, fmt, fmtAgo, fmtUptime } from '../utils/format.js'
   import { clock } from '../utils/clock.svelte.js'
   import MetricRow from './MetricRow.svelte'
-  import MiniSpark from './MiniSpark.svelte'
   import Sparkline from './Sparkline.svelte'
   import NetworkStats from './NetworkStats.svelte'
   import { hostIcon, hostStatus } from '../utils/hosts.js'
 
-  const SPARK_POINTS = 60
-
   interface Props {
     host: Host
     data?: HostData | null
-    compact?: boolean
   }
 
-  let { host, data = null, compact = false }: Props = $props()
+  let { host, data = null }: Props = $props()
 
   let ok = $derived(!!data && !data.error)
   let status = $derived(hostStatus(data))
@@ -72,7 +68,7 @@
   </div>
 
   {#if ok}
-    <div class="metrics" class:metrics-vertical={compact}>
+    <div class="metrics">
       <MetricRow
         icon="cpu"
         label="CPU"
@@ -96,39 +92,22 @@
       {/if}
     </div>
 
-    {#if compact}
-      <div class="trends">
-        {#if total.length > 1}
-          {@const recent = total.slice(-SPARK_POINTS)}
-          <span class="trend-label">CPU</span>
-          <!-- Floor of 20% keeps idle noise flat instead of filling the line -->
-          <MiniSpark points={recent} max={Math.max(20, ...recent)} color="var(--series-1)"
-                     label="CPU trend: {summary}" />
-        {/if}
-        {#if net}
-          {@const traffic = rx.map((r, i) => r + (tx[i] ?? 0)).slice(-SPARK_POINTS)}
-          <span class="trend-label">Network</span>
-          <MiniSpark points={traffic} color="var(--series-1)" label="Network trend, now {fmtRate(net.rx + net.tx)}" />
-        {/if}
-      </div>
-    {:else}
-      {@const pct = (v: number) => `${v.toFixed(1)}%`}
-      <div class="cpu-chart">
-        <h3 class="cpu-chart-title">CPU history</h3>
-        {#if summary}<p class="cpu-summary">{summary}</p>{/if}
-        <Sparkline
-          series={[{ points: total, color: 'series1' }]}
-          {timestamps}
-          maxVal={100}
-          fmtAxis={v => `${v}%`}
-          endDot
-          label="{host.name} CPU usage. {summary}"
-          rows={i => [{ dot: 'series1', label: 'CPU', value: pct(total[i] ?? 0) }]}
-        />
-      </div>
+    {@const pct = (v: number) => `${v.toFixed(1)}%`}
+    <div class="cpu-chart">
+      <h3 class="cpu-chart-title">CPU history</h3>
+      {#if summary}<p class="cpu-summary">{summary}</p>{/if}
+      <Sparkline
+        series={[{ points: total, color: 'series1' }]}
+        {timestamps}
+        maxVal={100}
+        fmtAxis={v => `${v}%`}
+        endDot
+        label="{host.name} CPU usage. {summary}"
+        rows={i => [{ dot: 'series1', label: 'CPU', value: pct(total[i] ?? 0) }]}
+      />
+    </div>
 
-      <NetworkStats {net} />
-    {/if}
+    <NetworkStats {net} />
   {:else if data}
     <p class="error-msg">{errorHint('Proxmox', data.error)}</p>
   {:else}
@@ -223,25 +202,6 @@
   .age.warn { color: var(--warn); }
 
   .metrics { display: flex; gap: 1rem; }
-  .metrics-vertical { flex-direction: column; gap: 0.85rem; }
-
-  .trends {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 0.4rem 0.75rem;
-    margin-top: 1rem;
-    padding-top: 0.85rem;
-    border-top: 1px solid var(--border);
-  }
-
-  .trend-label {
-    font-size: var(--text-xs);
-    color: var(--muted-foreground);
-  }
-
-  .trends :global(.mini-spark) { width: 100%; }
-
   .cpu-chart {
     margin-top: 0.75rem;
     padding-top: 0.75rem;
