@@ -25,6 +25,12 @@ export function fmtAgo(ms: number, now = Date.now()): string {
   return `${Math.floor(secs / 86400)}d ago`
 }
 
+export function fmtUptime(secs: number): string {
+  const d = Math.floor(secs / 86400), h = Math.floor(secs % 86400 / 3600), m = Math.floor(secs % 3600 / 60)
+  if (d) return h ? `${d}d ${h}h` : `${d}d`
+  return h ? `${h}h ${m}m` : `${m}m`
+}
+
 export function fmtDuration(ms: number): string {
   const mins = Math.floor(ms / 60000)
   if (mins < 1) return 'under a minute'

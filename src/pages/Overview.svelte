@@ -2,7 +2,7 @@
   import type { Host, Sync, ServiceGroup, HostData, ServiceStatus, WolConfig, WolStatus } from '../lib/types.js'
   import { downFirst } from '../lib/utils/services.js'
   import Header from '../lib/components/Header.svelte'
-  import HostCard from '../lib/components/HostCard.svelte'
+  import HostList from '../lib/components/HostList.svelte'
   import ServiceRow from '../lib/components/ServiceRow.svelte'
   import StatusLine from '../lib/components/StatusLine.svelte'
 
@@ -41,11 +41,7 @@
   {hosts} {hostData} services={services.flatMap(g => g.items)} {serviceStatus} {syncs} {upstreamProblems}
 />
 
-<div class="grid">
-  {#each hosts as host (host.key)}
-    <HostCard {host} data={hostData.get(host.key) ?? null} compact />
-  {/each}
-</div>
+<HostList {hosts} {hostData} />
 
 <div class="services-section">
   {#each overviewServices as group (group.section)}
@@ -61,21 +57,11 @@
 </div>
 
 <style>
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-    gap: 1rem;
-  }
-
   .services-section {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
     gap: 0 1rem;
     margin-top: 0.5rem;
     align-items: start;
-  }
-
-  @media (max-width: 480px) {
-    .grid { grid-template-columns: 1fr; }
   }
 </style>

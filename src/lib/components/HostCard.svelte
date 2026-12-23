@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { Host, HostData } from '../types.js'
   import Icon from './Icon.svelte'
-  import { errorHint, fmt, fmtAgo, fmtRate } from '../utils/format.js'
+  import { errorHint, fmt, fmtAgo, fmtRate, fmtUptime } from '../utils/format.js'
   import { clock } from '../utils/clock.svelte.js'
   import MetricRow from './MetricRow.svelte'
   import MiniSpark from './MiniSpark.svelte'
   import Sparkline from './Sparkline.svelte'
   import NetworkStats from './NetworkStats.svelte'
-  import { hostIcon } from '../utils/hosts.js'
+  import { hostIcon, hostStatus } from '../utils/hosts.js'
 
   const SPARK_POINTS = 60
 
@@ -20,7 +20,7 @@
   let { host, data = null, compact = false }: Props = $props()
 
   let ok = $derived(!!data && !data.error)
-  let status = $derived(!data ? 'loading' : data.error ? 'offline' : data.stale ? 'stale' : 'online')
+  let status = $derived(hostStatus(data))
 
   let total = $derived(data?.history?.cpu ?? [])
   let timestamps = $derived(data?.history?.ts ?? [])
@@ -38,11 +38,6 @@
     return `Peak ${Math.round(total[peak])}%${when}, average ${Math.round(avgCpu ?? 0)}%`
   })
 
-  function fmtUptime(secs: number): string {
-    const d = Math.floor(secs / 86400), h = Math.floor(secs % 86400 / 3600), m = Math.floor(secs % 3600 / 60)
-    if (d) return h ? `${d}d ${h}h` : `${d}d`
-    return h ? `${h}h ${m}m` : `${m}m`
-  }
   let uptime = $derived(ok && data?.uptime != null ? fmtUptime(data.uptime) : null)
 </script>
 
